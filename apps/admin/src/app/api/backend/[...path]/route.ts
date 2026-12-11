@@ -15,15 +15,25 @@ type RouteContext = {
 };
 
 async function forward(request: NextRequest, context: RouteContext) {
-  if (!['GET', 'HEAD'].includes(request.method) && request.headers.get('origin') && request.headers.get('origin') !== new URL(request.url).origin) return NextResponse.json({ message: 'Invalid request origin' }, { status: 403 });
+  if (
+    !['GET', 'HEAD'].includes(request.method) &&
+    request.headers.get('origin') &&
+    request.headers.get('origin') !== new URL(request.url).origin
+  )
+    return NextResponse.json({ message: 'Invalid request origin' }, { status: 403 });
   const session = await getSession();
   const sessionToken = request.cookies.get(ADMIN_SESSION_COOKIE)?.value;
 
-  if (!session?.userId || !sessionToken || session.role !== 'admin') {
-    return NextResponse.json({ success: false, message: 'Authentication required' }, { status: 401 });
+  if (!session?.userId || !sessionToken || !['admin', 'store_owner'].includes(session.role)) {
+    return NextResponse.json(
+      { success: false, message: 'Authentication required' },
+      { status: 401 }
+    );
   }
 
   const { path } = await context.params;
+  if (path[0] === 'platform')
+    return NextResponse.json({ message: 'Use the platform sign-in.' }, { status: 403 });
   const incomingUrl = new URL(request.url);
   const targetUrl = `${API_BASE_URL}/${path.map(encodeURIComponent).join('/')}${incomingUrl.search}`;
   const headers = new Headers();
@@ -34,12 +44,15 @@ async function forward(request: NextRequest, context: RouteContext) {
   if (accept) headers.set('accept', accept);
   headers.set('cookie', `${ADMIN_SESSION_COOKIE}=${sessionToken}`);
 
-  headers.set('x-forwarded-for', request.headers.get('x-vercel-forwarded-for') || request.headers.get('x-forwarded-for')?.split(',')[0] || '127.0.0.1');
+  headers.set(
+    'x-forwarded-for',
+    request.headers.get('x-vercel-forwarded-for') ||
+      request.headers.get('x-forwarded-for')?.split(',')[0] ||
+      '127.0.0.1'
+  );
 
   const method = request.method.toUpperCase();
-  const body = method === 'GET' || method === 'HEAD'
-    ? undefined
-    : await request.arrayBuffer();
+  const body = method === 'GET' || method === 'HEAD' ? undefined : await request.arrayBuffer();
 
   try {
     const backendResponse = await fetch(targetUrl, {

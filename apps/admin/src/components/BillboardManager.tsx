@@ -187,7 +187,7 @@ function BillboardItem({
   const handleDelete = async () => {
     if (!confirm('Are you sure you want to delete this billboard? It will be removed from all carousels.')) return;
     setIsDeleting(true);
-    await deleteBillboard.mutateAsync();
+    await deleteBillboard.mutateAsync(billboard._id);
   };
 
   return (

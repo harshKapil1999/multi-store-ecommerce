@@ -2,6 +2,51 @@ See [current database, caching, shipping and scale-to-zero deployment requiremen
 
 # Production Deployment Runbook
 
+## Railway deployment
+
+The production API runs in the `crabtile-shop` project in **Harsh Kapil's
+Projects**. Deploy the `backend` service and the private Redis `cache` service
+to Singapore (`asia-southeast1-eqsg3a`), with one replica each. The commerce
+and platform databases use Neon Singapore. Hostinger routes
+`shopbackend.crabtile.com` to Railway by CNAME and publishes the Railway
+ownership TXT record. Storefront and admin deployments are on Vercel.
+
+For a new API release, verify `railway whoami` and the linked project before
+deploying. Build `Dockerfile.backend` from the monorepo root. Run the backend
+tests against isolated PostgreSQL databases, then merge the reviewed release into GitHub `main`. The Railway backend
+uses the monorepo root and `Dockerfile.backend`. Keep secret environment
+files and local release backups outside the Git index.
+
+The service uses port 4000 and `/health` for liveness. Check the published
+catalog after deployment to verify database access. Check for `X-Cache: HIT`
+on a repeated anonymous catalog request. Apply database migrations when the
+release requires a schema change.
+
+Enable Serverless on the Railway backend and deploy again to apply it.
+Railway detects idleness from outbound traffic. A request wakes the API,
+and the first request may take longer. The backend opens database connections
+on demand and disables TCP keepalives on its Redis connection. Keep the
+private Redis service running to preserve the cache when the API sleeps.
+The storefront retries a Railway 502 once for anonymous catalog reads.
+The public Palampur Chai homepage can be cached at the Vercel edge for 20
+seconds. Checkout and account routes retain their existing cache behavior.
+
+Set `MAIL_API_URL` on Railway to
+`https://shopadmin.crabtile.com/api/internal/mail`. Store the same secret
+`MAIL_API_TOKEN` on Railway and the Vercel admin project. SMTP credentials
+live in the Vercel admin project because Railway Hobby blocks SMTP. Keep the
+admin and backend `SESSION_SECRET` values in sync. When changing
+`NEXT_PUBLIC_API_URL` on Vercel, build and promote a new deployment so the
+browser bundle receives the new URL. Verify the Razorpay test webhook and its
+subscribed events after a cutover.
+
+For application rollback, select a previously verified deployment in the
+Railway project.
+
+## Previous hosting setup
+
+The following instructions document the former Cloud Run and Firebase setup.
+
 This document describes the production deployment used by Crabtile Shop and
 the procedure for deploying future changes.
 

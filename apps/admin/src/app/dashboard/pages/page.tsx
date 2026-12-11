@@ -51,7 +51,15 @@ export default function PagesPage() {
           metaTitle: template.title,
           metaDescription: template.description,
           isPublished: false,
-          sections: [{ type: 'text_content', title: template.title, content: template.content, order: 0, isVisible: true }],
+          sections: [
+            {
+              type: 'text_content',
+              title: template.title,
+              content: template.content,
+              order: 0,
+              isVisible: true,
+            },
+          ],
         });
       }
     } catch {
@@ -74,16 +82,22 @@ export default function PagesPage() {
 
   return (
     <div className="space-y-6">
+      <Link href="/dashboard/storefront" className="merchant-panel merchant-form block">
+        <strong>Homepage & storefront</strong>
+        <p>Edit homepage sections, branding and navigation in your storefront editor. →</p>
+      </Link>
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Pages</h1>
-          <p className="text-muted-foreground">
-            Create and manage dynamic pages for your store
-          </p>
+          <p className="text-muted-foreground">Create and manage dynamic pages for your store</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={generateLegalPages} disabled={isGeneratingLegal}>
-            {isGeneratingLegal ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Files className="mr-2 h-4 w-4" />}
+            {isGeneratingLegal ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Files className="mr-2 h-4 w-4" />
+            )}
             Generate Legal Drafts
           </Button>
           <Link href={`/dashboard/pages/new`}>
@@ -143,18 +157,12 @@ export default function PagesPage() {
                   <tr key={page._id} className="border-b hover:bg-muted/50">
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-2">
-                        {page.isHomePage && (
-                          <Home className="h-4 w-4 text-blue-600" />
-                        )}
+                        {page.isHomePage && <Home className="h-4 w-4 text-blue-600" />}
                         <span className="font-medium">{page.title}</span>
                       </div>
                     </td>
-                    <td className="px-6 py-4 text-sm text-muted-foreground">
-                      /{page.slug}
-                    </td>
-                    <td className="px-6 py-4 text-sm">
-                      {page.sections?.length || 0} section(s)
-                    </td>
+                    <td className="px-6 py-4 text-sm text-muted-foreground">/{page.slug}</td>
+                    <td className="px-6 py-4 text-sm">{page.sections?.length || 0} section(s)</td>
                     <td className="px-6 py-4">
                       <span
                         className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
@@ -175,8 +183,10 @@ export default function PagesPage() {
                           variant="ghost"
                           size="sm"
                           onClick={() => {
-                            const storefrontUrl = (process.env.NEXT_PUBLIC_FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
-                            const pageUrl = page.isHomePage 
+                            const storefrontUrl = (
+                              process.env.NEXT_PUBLIC_FRONTEND_URL || 'http://localhost:3000'
+                            ).replace(/\/$/, '');
+                            const pageUrl = page.isHomePage
                               ? `${storefrontUrl}/${selectedStore?.slug || ''}`
                               : `${storefrontUrl}/${selectedStore?.slug || ''}/${page.slug}`;
                             window.open(pageUrl, '_blank', 'noopener,noreferrer');

@@ -157,5 +157,8 @@ export function storeHref(value: string | undefined, slug: string): string {
   if (!value || /[\\\s]/.test(value) || value.startsWith('//')) return fallback;
   if (/^https:\/\//i.test(value) || /^(mailto:|tel:)/i.test(value)) return value;
   if (!value.startsWith('/')) return fallback;
-  return value === `/${slug}` || value.startsWith(`/${slug}/`) ? value : `/${slug}${value}`;
+  const prefix = `/${slug}`;
+  return value === prefix || ['/', '?', '#'].some((suffix) => value.startsWith(`${prefix}${suffix}`))
+    ? value
+    : `${prefix}${value}`;
 }

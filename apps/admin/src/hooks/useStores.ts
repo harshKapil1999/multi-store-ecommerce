@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../lib/api-client';
 import type { Store, CreateStoreRequest, UpdateStoreRequest, ApiResponse } from '@repo/types';
+import { useAuth } from './useAuth';
 import { toast } from 'sonner';
 
 const STORES_QUERY_KEY = ['stores'];
@@ -9,8 +10,10 @@ const STORES_QUERY_KEY = ['stores'];
  * List all stores with pagination
  */
 export const useStores = (page = 1, limit = 20, search?: string) => {
+  const { user } = useAuth();
   return useQuery({
-    queryKey: [...STORES_QUERY_KEY, { page, limit, search }],
+    queryKey: [...STORES_QUERY_KEY, user?.id, { page, limit, search }],
+    enabled: !!user,
     queryFn: async () => {
       const params = new URLSearchParams({
         page: String(page),
@@ -66,10 +69,10 @@ export const useCreateStore = () => {
       const { data } = await apiClient.post('/stores', input);
       return data;
     },
-    onSuccess: (data) => {
+    onSuccess: async (data) => {
       toast.success('Store created successfully!');
-      queryClient.invalidateQueries({ queryKey: STORES_QUERY_KEY });
-      queryClient.setQueryData([...STORES_QUERY_KEY, data._id], data);
+      queryClient.setQueryData([...STORES_QUERY_KEY, data.data._id], data);
+      await queryClient.invalidateQueries({ queryKey: STORES_QUERY_KEY });
     },
     onError: (error: any) => {
       const message = error.response?.data?.message || 'Failed to create store';
@@ -137,8 +140,8 @@ export const useToggleStore = (id: string) => {
       return data;
     },
     onSuccess: (data) => {
-      toast.success(`Store ${data.isActive ? 'activated' : 'deactivated'} successfully!`);
-      queryClient.setQueryData([...STORES_QUERY_KEY, id], data);
+      toast.success(`Store ${data.data.isActive ? 'activated' : 'deactivated'} successfully!`);
+      queryClient.removeQueries({ queryKey: [...STORES_QUERY_KEY, id], exact: true });
       queryClient.invalidateQueries({ queryKey: STORES_QUERY_KEY });
     },
     onError: (error: any) => {

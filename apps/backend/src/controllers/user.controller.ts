@@ -12,8 +12,6 @@ import { AuthRequest } from '../middleware/auth';
 import { newId, isValidId } from '../db/repository';
 import { Order } from '../models/order.model';
 
-
-
 export const register = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const errors = validationResult(req);
@@ -38,16 +36,14 @@ export const register = async (req: Request, res: Response, next: NextFunction) 
       email,
       password: hashedPassword,
       name,
-      role: 'customer',
+      role: req.path === '/merchant/register' ? 'store_owner' : 'customer',
       emailVerified: true,
     });
 
     // Generate token
-    const token = jwt.sign(
-      { id: user._id, email: user.email, role: user.role },
-      getJwtSecret(),
-      { expiresIn: '7d' }
-    );
+    const token = jwt.sign({ id: user._id, email: user.email, role: user.role }, getJwtSecret(), {
+      expiresIn: '7d',
+    });
 
     res.status(201).json({
       success: true,
@@ -81,7 +77,8 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
       throw new AppError('Invalid credentials', 401);
     }
 
-    if (!user.emailVerified) throw new AppError('Verify your email with a one-time code before signing in.', 403);
+    if (!user.emailVerified)
+      throw new AppError('Verify your email with a one-time code before signing in.', 403);
 
     // Check password
     const isPasswordValid = await bcrypt.compare(password, user.password);
@@ -90,11 +87,9 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
     }
 
     // Generate token
-    const token = jwt.sign(
-      { id: user._id, email: user.email, role: user.role },
-      getJwtSecret(),
-      { expiresIn: '7d' }
-    );
+    const token = jwt.sign({ id: user._id, email: user.email, role: user.role }, getJwtSecret(), {
+      expiresIn: '7d',
+    });
 
     res.json({
       success: true,
@@ -113,11 +108,7 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
   }
 };
 
-export const getCurrentUser = async (
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction
-) => {
+export const getCurrentUser = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const user = await User.findById(req.user!.id).select('-password');
 
@@ -131,11 +122,7 @@ export const getCurrentUser = async (
   }
 };
 
-export const updateProfile = async (
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction
-) => {
+export const updateProfile = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -146,7 +133,10 @@ export const updateProfile = async (
     const userId = req.user!.id;
 
     if (email && email !== req.user!.email) {
-      throw new AppError('Email changes require verification. Sign in with the email associated with your orders.', 400);
+      throw new AppError(
+        'Email changes require verification. Sign in with the email associated with your orders.',
+        400
+      );
     }
 
     // Update user
@@ -170,11 +160,7 @@ export const updateProfile = async (
   }
 };
 
-export const changePassword = async (
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction
-) => {
+export const changePassword = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -216,7 +202,9 @@ export const sendOtp = async (req: Request, res: Response, next: NextFunction) =
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) throw new AppError('Enter a valid email and verification code.', 400);
-    const email = String(req.body.email || '').trim().toLowerCase();
+    const email = String(req.body.email || '')
+      .trim()
+      .toLowerCase();
 
     if (!email) {
       throw new AppError('Email is required', 400);
@@ -240,7 +228,9 @@ export const verifyOtp = async (req: Request, res: Response, next: NextFunction)
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) throw new AppError('Enter a valid email and verification code.', 400);
-    const email = String(req.body.email || '').trim().toLowerCase();
+    const email = String(req.body.email || '')
+      .trim()
+      .toLowerCase();
     const { otp, name } = req.body;
 
     if (!email || !otp) {
@@ -264,7 +254,10 @@ export const verifyOtp = async (req: Request, res: Response, next: NextFunction)
       });
     }
 
-    if (!user.emailVerified) { user.emailVerified = true; await user.save(); }
+    if (!user.emailVerified) {
+      user.emailVerified = true;
+      await user.save();
+    }
 
     await Order.updateMany(
       { 'customer.email': email.toLowerCase(), 'customer.userId': { $exists: false } },
@@ -272,11 +265,9 @@ export const verifyOtp = async (req: Request, res: Response, next: NextFunction)
     );
 
     // Generate token
-    const token = jwt.sign(
-      { id: user._id, email: user.email, role: user.role },
-      getJwtSecret(),
-      { expiresIn: '7d' }
-    );
+    const token = jwt.sign({ id: user._id, email: user.email, role: user.role }, getJwtSecret(), {
+      expiresIn: '7d',
+    });
 
     res.json({
       success: true,
@@ -327,7 +318,9 @@ export const addAddress = async (req: AuthRequest, res: Response, next: NextFunc
     const address = normalizeAddress(req.body);
     const addresses = user.addresses || [];
     if (address.isDefault || !addresses.length) {
-      addresses.forEach((item: any) => { item.isDefault = false; });
+      addresses.forEach((item: any) => {
+        item.isDefault = false;
+      });
       address.isDefault = true;
     }
     addresses.push(address as any);
@@ -350,7 +343,10 @@ export const updateAddress = async (req: AuthRequest, res: Response, next: NextF
     const address = addresses.find((entry: any) => entry._id === req.params.addressId);
     if (!address) throw new AppError('Address not found', 404);
     const nextAddress = normalizeAddress({ ...address, ...req.body });
-    if (nextAddress.isDefault) addresses.forEach((item: any) => { item.isDefault = false; });
+    if (nextAddress.isDefault)
+      addresses.forEach((item: any) => {
+        item.isDefault = false;
+      });
     Object.assign(address, nextAddress);
     await user.save();
     res.json({ success: true, data: user.addresses });
@@ -373,5 +369,48 @@ export const deleteAddress = async (req: AuthRequest, res: Response, next: NextF
     res.json({ success: true, data: user.addresses });
   } catch (error) {
     next(error);
+  }
+};
+
+// Called only by the admin server after verifying a Firebase identity. The signed
+// exchange never accepts a role or owner id chosen by the browser.
+export const exchangeMerchantSession = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const secret = process.env.SESSION_SECRET;
+    if (!secret || secret.length < 32)
+      throw new AppError('Merchant authentication is unavailable', 503);
+    const payload = jwt.verify(req.cookies?.session || '', secret, { algorithms: ['HS256'] }) as {
+      email: string;
+      role: string;
+    };
+    if (payload.role !== 'store_owner' || !payload.email)
+      throw new AppError('Invalid merchant exchange', 401);
+    let user = await User.findOne({ email: payload.email.toLowerCase() });
+    if (!user) {
+      try {
+        user = await User.create({
+          email: payload.email,
+          name: payload.email.split('@')[0],
+          password: await bcrypt.hash(randomBytes(32).toString('hex'), 10),
+          role: 'store_owner',
+          emailVerified: true,
+        });
+      } catch (error: any) {
+        if (error.code !== 11000) throw error;
+        user = await User.findOne({ email: payload.email.toLowerCase() });
+      }
+    }
+    if (!user) throw new AppError('Unable to create merchant account', 500);
+    if (user.role === 'customer' || !user.emailVerified) {
+      user.role = user.role === 'admin' ? 'admin' : 'store_owner';
+      user.emailVerified = true;
+      await user.save();
+    }
+    res.json({
+      success: true,
+      data: { user: { id: user._id, email: user.email, role: user.role, name: user.name } },
+    });
+  } catch (error) {
+    next(error instanceof AppError ? error : new AppError('Invalid merchant exchange', 401));
   }
 };

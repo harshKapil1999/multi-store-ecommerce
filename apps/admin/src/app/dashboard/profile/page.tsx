@@ -1,78 +1,144 @@
 'use client';
-
 import { useState } from 'react';
-import { Loader2, LockKeyhole, Mail, ShieldCheck, User } from 'lucide-react';
-import { toast } from 'sonner';
-import { Button, Card } from '@/components/index';
+import { User, LockKeyhole } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { apiClient } from '@/lib/api-client';
 import { sendAdminPasswordReset } from '@/lib/firebase/client';
-
-export default function ProfilePage() {
-  const { user } = useAuth();
-  const [sendingReset, setSendingReset] = useState(false);
-
-  const requestPasswordReset = async () => {
-    if (!user?.email) return;
-
-    setSendingReset(true);
-    try {
-      await sendAdminPasswordReset(user.email);
-      toast.success('Firebase password reset email sent');
-    } catch (error: any) {
-      toast.error(error.message || 'Could not send the password reset email');
-    } finally {
-      setSendingReset(false);
-    }
-  };
-
+export default function Profile() {
+  const { user, setUser } = useAuth();
+  const [name, setName] = useState(user?.name || ''),
+    [currentPassword, setCurrentPassword] = useState(''),
+    [newPassword, setNewPassword] = useState(''),
+    [busy, setBusy] = useState(false),
+    [message, setMessage] = useState(''),
+    [error, setError] = useState('');
   return (
-    <div className="max-w-4xl space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Profile</h1>
-        <p className="text-muted-foreground">Your administrator identity and sign-in security.</p>
+    <div className="max-w-3xl">
+      <div className="merchant-page-heading">
+        <div>
+          <span className="merchant-eyebrow">YOUR ACCOUNT</span>
+          <h1>Make yourself at home.</h1>
+          <p>Your personal details and sign in security.</p>
+        </div>
       </div>
-
-      <Card className="p-6">
-        <div className="flex items-center gap-4">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted">
-            <User className="h-8 w-8" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="truncate text-xl font-semibold">{user?.name || user?.email?.split('@')[0] || 'Administrator'}</h2>
-            <p className="truncate text-sm text-muted-foreground">{user?.email}</p>
-            <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{user?.role}</p>
-          </div>
-        </div>
-
-        <div className="mt-8 grid gap-4 md:grid-cols-2">
-          <div className="border border-border p-5">
-            <Mail className="h-5 w-5" />
-            <p className="mt-4 text-sm font-semibold">Sign-in email</p>
-            <p className="mt-1 break-all text-sm text-muted-foreground">{user?.email}</p>
-          </div>
-          <div className="border border-border p-5">
-            <ShieldCheck className="h-5 w-5" />
-            <p className="mt-4 text-sm font-semibold">Authentication provider</p>
-            <p className="mt-1 text-sm text-muted-foreground">Firebase Authentication</p>
-          </div>
-        </div>
-      </Card>
-
-      <Card className="p-6">
-        <div className="flex items-start gap-3">
-          <LockKeyhole className="mt-0.5 h-5 w-5" />
-          <div>
-            <h2 className="font-semibold">Password security</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Password changes are handled by Firebase. A reset link will be sent to the authenticated admin email.
-            </p>
-          </div>
-        </div>
-        <Button className="mt-6" onClick={requestPasswordReset} disabled={sendingReset || !user?.email}>
-          {sendingReset && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          Send password reset email
-        </Button>
-      </Card>
+      {message && (
+        <p role="status" className="merchant-notice">
+          {message}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="merchant-error">
+          {error}
+        </p>
+      )}
+      <form
+        className="merchant-panel merchant-form mb-6"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError('');
+          try {
+            const response = await apiClient.put('/users/profile', { name });
+            setUser({ ...user!, name: response.data.data.name });
+            setMessage('Your profile has been updated.');
+          } catch (err: any) {
+            setError(err.response?.data?.message || 'Unable to save your profile');
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <h2 className="flex gap-2">
+          <User size={21} />
+          Personal details
+        </h2>
+        <label>
+          Your name
+          <input required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label>
+          Email address
+          <input disabled value={user?.email || ''} />
+          <small>Your verified email connects your account to your store.</small>
+        </label>
+        <button className="merchant-primary self-start" disabled={busy}>
+          Save profile
+        </button>
+      </form>
+      <form
+        className="merchant-panel merchant-form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError('');
+          try {
+            await apiClient.put('/users/password', { currentPassword, newPassword });
+            setCurrentPassword('');
+            setNewPassword('');
+            setMessage('Your password has been updated.');
+          } catch (err: any) {
+            setError(err.response?.data?.message || 'Unable to update your password');
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <h2 className="flex gap-2">
+          <LockKeyhole size={21} />
+          Password & security
+        </h2>
+        <p>
+          If you signed up with email and a verification code, change your password here. For Google
+          sign in, continue using your Google account.
+        </p>
+        <label>
+          Current password
+          <input
+            required
+            type="password"
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+          />
+        </label>
+        <label>
+          New password
+          <input
+            required
+            minLength={12}
+            maxLength={128}
+            type="password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+          />
+          <small>Use at least 12 characters.</small>
+        </label>
+        <button className="merchant-primary self-start" disabled={busy}>
+          Update password
+        </button>
+        <button
+          className="merchant-secondary self-start"
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError('');
+            try {
+              await sendAdminPasswordReset(user!.email);
+              setMessage(
+                'If your account uses Firebase email sign in, a reset link has been sent.'
+              );
+            } catch {
+              setError('Unable to send a reset link.');
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          Reset a legacy Firebase password
+        </button>
+      </form>
     </div>
   );
 }

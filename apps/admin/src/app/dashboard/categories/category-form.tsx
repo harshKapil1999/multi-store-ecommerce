@@ -1,10 +1,20 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Button, Card, FormInput, FormTextarea, FormCheckbox, FormSelect, MediaUpload, BillboardSelect } from '@/components/index';
+import {
+  Button,
+  Card,
+  FormInput,
+  FormTextarea,
+  FormCheckbox,
+  FormSelect,
+  MediaUpload,
+  BillboardSelect,
+} from '@/components/index';
 import type { Category, CreateCategoryInput, UpdateCategoryInput } from '@repo/types';
 import { useCategories } from '@/hooks/useCategories';
 
@@ -26,19 +36,24 @@ interface CategoryFormProps {
   isLoading?: boolean;
 }
 
-export function CategoryForm({ storeId, category, onSubmit, isLoading = false }: CategoryFormProps) {
+export function CategoryForm({
+  storeId,
+  category,
+  onSubmit,
+  isLoading = false,
+}: CategoryFormProps) {
   const { data: categoriesData } = useCategories(storeId);
-  
+
   // Get parent categories (only root categories, or all except current one if editing)
-  const allCategories = Array.isArray(categoriesData?.data?.data) 
-    ? categoriesData.data.data 
-    : Array.isArray(categoriesData?.data) 
-    ? categoriesData.data 
-    : [];
-  
+  const allCategories = Array.isArray(categoriesData?.data?.data)
+    ? categoriesData.data.data
+    : Array.isArray(categoriesData?.data)
+      ? categoriesData.data
+      : [];
+
   // Filter out current category (can't be parent of itself) and show only root categories
   const parentOptions = allCategories
-    .filter((cat: Category) => category ? cat._id !== category._id : true)
+    .filter((cat: Category) => (category ? cat._id !== category._id : true))
     .map((cat: Category) => ({
       value: cat._id,
       label: cat.parentId ? `↳ ${cat.name}` : cat.name,
@@ -60,7 +75,8 @@ export function CategoryForm({ storeId, category, onSubmit, isLoading = false }:
           description: category.description,
           imageUrl: category.imageUrl,
           parentId: category.parentId || '',
-          billboards: category.billboards?.map((b: any) => typeof b === 'string' ? b : b._id) || [],
+          billboards:
+            category.billboards?.map((b: any) => (typeof b === 'string' ? b : b._id)) || [],
           isFeatured: category.isFeatured,
           isActive: category.isActive,
         }
@@ -94,7 +110,8 @@ export function CategoryForm({ storeId, category, onSubmit, isLoading = false }:
       description: data.description || undefined,
       parentId: data.parentId || undefined,
     };
-    await onSubmit(cleanedData);
+    const { billboards: _banners, ...details } = cleanedData;
+    await onSubmit(details);
   };
 
   return (
@@ -168,22 +185,18 @@ export function CategoryForm({ storeId, category, onSubmit, isLoading = false }:
         </div>
       </Card>
 
-      <Card className="p-6">
-        <h3 className="text-lg font-semibold mb-4">Category Carousel</h3>
-        <Controller
-          name="billboards"
-          control={control}
-          render={({ field }) => (
-            <BillboardSelect
-              storeId={storeId}
-              value={field.value || []}
-              onChange={field.onChange}
-              label="Select carousel slides for this category"
-            />
-          )}
-        />
-      </Card>
-
+      {category && (
+        <Card className="p-6 space-y-3">
+          <h3 className="text-lg font-semibold">Category page layout</h3>
+          <p className="text-sm text-muted-foreground">
+            Choose banners, add sections, show or hide the heading, and customize catalog filters in
+            the page editor.
+          </p>
+          <Link className="merchant-secondary" href={`/dashboard/storefront?page=${category._id}`}>
+            Customize this category page →
+          </Link>
+        </Card>
+      )}
       <Card className="p-6">
         <h3 className="text-lg font-semibold mb-4">Settings</h3>
         <div className="space-y-3">
@@ -202,11 +215,7 @@ export function CategoryForm({ storeId, category, onSubmit, isLoading = false }:
             name="isActive"
             control={control}
             render={({ field }) => (
-              <FormCheckbox
-                label="Active"
-                checked={field.value}
-                onCheckedChange={field.onChange}
-              />
+              <FormCheckbox label="Active" checked={field.value} onCheckedChange={field.onChange} />
             )}
           />
         </div>

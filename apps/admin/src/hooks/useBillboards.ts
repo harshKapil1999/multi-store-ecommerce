@@ -27,9 +27,7 @@ export const useBillboard = (storeId: string, billboardId: string) => {
   return useQuery({
     queryKey: [...BILLBOARDS_QUERY_KEY, storeId, billboardId],
     queryFn: async () => {
-      const { data } = await apiClient.get(
-        `/stores/${storeId}/billboards/${billboardId}`
-      );
+      const { data } = await apiClient.get(`/stores/${storeId}/billboards/${billboardId}`);
       return data;
     },
     enabled: !!storeId && !!billboardId,
@@ -48,10 +46,12 @@ export const useCreateBillboard = (storeId: string) => {
       return data;
     },
     onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['stores'] });
+      queryClient.invalidateQueries({ queryKey: ['categories', storeId] });
       queryClient.invalidateQueries({
         queryKey: [...BILLBOARDS_QUERY_KEY, storeId],
       });
-      queryClient.setQueryData([...BILLBOARDS_QUERY_KEY, storeId, data._id], data);
+      queryClient.setQueryData([...BILLBOARDS_QUERY_KEY, storeId, data.data._id], data);
     },
   });
 };
@@ -64,13 +64,12 @@ export const useUpdateBillboard = (storeId: string, billboardId: string) => {
 
   return useMutation({
     mutationFn: async (input: UpdateBillboardInput) => {
-      const { data } = await apiClient.put(
-        `/stores/${storeId}/billboards/${billboardId}`,
-        input
-      );
+      const { data } = await apiClient.put(`/stores/${storeId}/billboards/${billboardId}`, input);
       return data;
     },
     onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['stores'] });
+      queryClient.invalidateQueries({ queryKey: ['categories', storeId] });
       queryClient.setQueryData([...BILLBOARDS_QUERY_KEY, storeId, billboardId], data);
       queryClient.invalidateQueries({
         queryKey: [...BILLBOARDS_QUERY_KEY, storeId],
@@ -86,10 +85,12 @@ export const useDeleteBillboard = (storeId: string, billboardId: string) => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async () => {
-      await apiClient.delete(`/stores/${storeId}/billboards/${billboardId}`);
+    mutationFn: async (targetId?: string) => {
+      await apiClient.delete(`/stores/${storeId}/billboards/${targetId || billboardId}`);
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['stores'] });
+      queryClient.invalidateQueries({ queryKey: ['categories', storeId] });
       queryClient.removeQueries({
         queryKey: [...BILLBOARDS_QUERY_KEY, storeId, billboardId],
       });
@@ -108,10 +109,9 @@ export const useReorderBillboards = (storeId: string) => {
 
   return useMutation({
     mutationFn: async (billboards: Array<{ id: string; order: number }>) => {
-      const { data } = await apiClient.patch(
-        `/stores/${storeId}/billboards/order/update`,
-        { billboards }
-      );
+      const { data } = await apiClient.patch(`/stores/${storeId}/billboards/order/update`, {
+        billboards,
+      });
       return data;
     },
     onSuccess: () => {

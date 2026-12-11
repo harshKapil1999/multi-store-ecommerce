@@ -1,227 +1,247 @@
 'use client';
-
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
-import { StoreSwitcher, Button } from '@/components/index';
-import { Menu, X, Home, Package, Grid3x3, Image, ShoppingCart, LogOut, Loader2, FileText, Moon, Sun, User, Users, CreditCard, Info } from 'lucide-react';
+import {
+  Menu,
+  X,
+  Home,
+  Package,
+  Grid3x3,
+  Image,
+  ShoppingBag,
+  LogOut,
+  Loader2,
+  FileText,
+  Moon,
+  Sun,
+  User,
+  Users,
+  CreditCard,
+  Settings,
+  Paintbrush,
+  ExternalLink,
+  Store,
+  Mail,
+} from 'lucide-react';
+import { notifyMerchantSessionChanged } from '@/contexts/auth-context';
 import { useAuth } from '@/hooks/useAuth';
+import { useSelectedStore } from '@/contexts/store-context';
 import { useTheme } from '@/contexts/theme-context';
 import { logoutAction } from '@/lib/actions/auth';
 import { getClientSession } from '@/lib/session-client';
 import { signOutAdminFromFirebase } from '@/lib/firebase/client';
-
-export default function DashboardLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
-  const { user, setUser, isLoading } = useAuth();
+import { StoreSwitcher } from '@/components/store-switcher';
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false),
+    [checked, setChecked] = useState(false);
+  const { user, setUser } = useAuth();
+  const { store, isLoading, error } = useSelectedStore();
   const { theme, toggleTheme } = useTheme();
   const router = useRouter();
   const pathname = usePathname();
-  const [sessionChecked, setSessionChecked] = useState(false);
-
-  // Fetch session on mount
   useEffect(() => {
-    const checkSession = async () => {
-      const sessionUser = await getClientSession();
-      if (sessionUser) {
-        setUser(sessionUser);
-      } else {
-        router.push('/login');
-      }
-      setSessionChecked(true);
+    let active = true;
+    getClientSession().then((session) => {
+      if (!active) return;
+      if (session) setUser(session);
+      else router.replace('/login');
+      setChecked(true);
+    });
+    return () => {
+      active = false;
     };
-
-    if (!sessionChecked) {
-      checkSession();
-    }
-  }, [sessionChecked, setUser, router]);
-
-  // Close profile dropdown when clicking outside
+  }, [setUser, router]);
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as HTMLElement;
-      if (profileDropdownOpen && !target.closest('.profile-dropdown')) {
-        setProfileDropdownOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [profileDropdownOpen]);
-
-  // Show loading state while checking session
-  if (!sessionChecked || isLoading || !user) {
+    if (checked && user && !isLoading && !error && !store && !pathname.includes('/onboarding'))
+      router.replace('/dashboard/onboarding');
+  }, [checked, user, isLoading, error, store, pathname, router]);
+  if (!checked || !user || isLoading)
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="text-center">
-          <Loader2 className="h-12 w-12 animate-spin mx-auto text-blue-600 mb-4" />
-          <p className="text-slate-600">Loading...</p>
-        </div>
+      <div className="merchant-loading">
+        <Loader2 className="animate-spin" />
+        <p>Opening your store…</p>
       </div>
     );
-  }
-
-  const handleLogout = async () => {
+  if (error)
+    return (
+      <div className="merchant-empty">
+        <h1>We couldn’t open your store</h1>
+        <p>Please try again in a moment.</p>
+        <button className="merchant-primary" onClick={() => window.location.reload()}>
+          Try again
+        </button>
+      </div>
+    );
+  if (!store && !pathname.includes('/onboarding'))
+    return (
+      <div className="merchant-loading">
+        <Loader2 className="animate-spin" />
+      </div>
+    );
+  const groups = [
+    {
+      label: 'YOUR BUSINESS',
+      items: [
+        { name: 'Overview', href: '/dashboard', icon: Home },
+        { name: 'Orders', href: '/dashboard/orders', icon: ShoppingBag },
+        { name: 'Products', href: '/dashboard/products', icon: Package },
+        { name: 'Collections', href: '/dashboard/categories', icon: Grid3x3 },
+        { name: 'Customers', href: '/dashboard/customers', icon: Users },
+        { name: 'Payments', href: '/dashboard/transactions', icon: CreditCard },
+      ],
+    },
+    {
+      label: 'YOUR ONLINE STORE',
+      items: [
+        { name: 'Storefront editor', href: '/dashboard/storefront', icon: Paintbrush },
+        { name: 'Banners', href: '/dashboard/billboards', icon: Image },
+        { name: 'Pages & policies', href: '/dashboard/pages', icon: FileText },
+        { name: 'Email subscribers', href: '/dashboard/subscribers', icon: Mail },
+        { name: 'Store settings', href: '/dashboard/stores', icon: Settings },
+      ],
+    },
+  ];
+  async function logout() {
     setUser(null);
     try {
       await signOutAdminFromFirebase();
-    } catch (error) {
-      console.error('Firebase sign-out failed:', error);
-    }
+    } catch {}
     await logoutAction();
-  };
-
-  const navigation = [
-    { name: 'Dashboard', href: '/dashboard', icon: Home },
-    { name: 'Stores', href: '/dashboard/stores', icon: Package },
-    { name: 'Billboards', href: '/dashboard/billboards', icon: Image },
-    { name: 'Categories', href: '/dashboard/categories', icon: Grid3x3 },
-    { name: 'Products', href: '/dashboard/products', icon: Package },
-    { name: 'Orders', href: '/dashboard/orders', icon: ShoppingCart },
-    { name: 'Customers', href: '/dashboard/customers', icon: Users },
-    { name: 'Transactions', href: '/dashboard/transactions', icon: CreditCard },
-    { name: 'Pages', href: '/dashboard/pages', icon: FileText },
-    { name: 'Profile', href: '/dashboard/profile', icon: User },
-  ];
-
-
-
+    notifyMerchantSessionChanged();
+    router.replace('/login');
+  }
   return (
-    <div className="flex h-screen bg-background">
-      {/* Sidebar */}
-      <aside
-        className={`${
-          sidebarOpen ? 'w-64' : 'w-20'
-        } bg-background text-foreground border-r border-border transition-all duration-300 overflow-y-auto flex flex-col fixed left-0 top-0 bottom-0 z-40`}
-      >
-        <div className="p-6 flex items-center justify-between">
-          {sidebarOpen && <h1 className="text-xl font-bold">Admin</h1>}
-          <button
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="p-1 hover:bg-muted rounded"
-          >
-            {sidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
+    <div className="merchant-app">
+      {open && (
+        <button
+          className="merchant-scrim"
+          aria-label="Close navigation"
+          onClick={() => setOpen(false)}
+        />
+      )}
+      <aside className={`merchant-sidebar ${open ? 'is-open' : ''}`}>
+        <Link href="/dashboard" className="merchant-brand">
+          <span>
+            <Store size={21} />
+          </span>
+          Crabtile<small>MERCHANT</small>
+        </Link>
+        <button
+          className="merchant-mobile-close"
+          aria-label="Close navigation"
+          onClick={() => setOpen(false)}
+        >
+          <X size={20} />
+        </button>
+        <div className="merchant-sidebar-store">
+          <StoreSwitcher />
         </div>
-
-        <nav className="flex-1 space-y-2 px-3">
-          {navigation.map((item) => {
-            const Icon = item.icon;
-            const isActive = item.href === '/dashboard' 
-              ? pathname === '/dashboard'
-              : pathname.startsWith(item.href);
-
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${
-                  isActive 
-                    ? 'bg-slate-200 dark:bg-slate-800 font-medium text-black dark:text-white' 
-                    : 'hover:bg-muted text-muted-foreground'
-                }`}
-              >
-                <Icon className={`h-5 w-5 flex-shrink-0 ${isActive ? 'text-black dark:text-white' : ''}`} />
-                {sidebarOpen && <span className="text-sm">{item.name}</span>}
-              </Link>
-            );
-          })}
+        <nav aria-label="Dashboard navigation">
+          {groups.map((group) => (
+            <div key={group.label}>
+              <p className="merchant-nav-label">{group.label}</p>
+              {group.items.map((item) => (
+                <Link
+                  aria-current={
+                    (
+                      item.href === '/dashboard'
+                        ? pathname === item.href
+                        : pathname.startsWith(item.href)
+                    )
+                      ? 'page'
+                      : undefined
+                  }
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setOpen(false)}
+                  className={
+                    (
+                      item.href === '/dashboard'
+                        ? pathname === item.href
+                        : pathname.startsWith(item.href)
+                    )
+                      ? 'is-active'
+                      : ''
+                  }
+                >
+                  <item.icon size={18} />
+                  {item.name}
+                </Link>
+              ))}
+            </div>
+          ))}
         </nav>
-
-        {/* Logout Button */}
-        <div className="p-3 border-t border-border">
-          <button
-            onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-3 py-2 rounded-md hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-600 dark:hover:text-red-400 transition-colors"
-          >
-            <LogOut className="h-5 w-5 flex-shrink-0" />
-            {sidebarOpen && <span className="text-sm">Logout</span>}
+        <div className="merchant-sidebar-bottom">
+          <Link href="/dashboard/profile">
+            <User size={17} />
+            Account settings
+          </Link>
+          <button onClick={logout}>
+            <LogOut size={17} />
+            Sign out
           </button>
         </div>
       </aside>
-
-      {/* Main Content */}
-      <div className={`flex-1 flex flex-col overflow-hidden ${sidebarOpen ? 'ml-64' : 'ml-20'} transition-all duration-300`}>
-        {/* Header */}
-        <header className="bg-background/80 backdrop-blur-md border-b border-border h-16 px-4 md:px-6 flex items-center justify-between sticky top-0 z-30">
-          <div className="flex items-center gap-4">
-            <StoreSwitcher />
-          </div>
-          
-          <div className="flex items-center gap-2 md:gap-4">
-            {/* Theme Switcher */}
+      <div className="merchant-main">
+        <header className="merchant-topbar">
+          <div>
             <button
-              onClick={toggleTheme}
-              className="p-2 hover:bg-accent hover:text-accent-foreground rounded-md transition-colors"
-              aria-label="Toggle theme"
+              className="merchant-menu"
+              aria-label="Open navigation"
+              onClick={() => setOpen(true)}
             >
-              {theme === 'light' ? (
-                <Moon className="h-5 w-5" />
-              ) : (
-                <Sun className="h-5 w-5" />
-              )}
+              <Menu size={22} />
             </button>
-
-            {/* Profile Dropdown */}
-            <div className="relative profile-dropdown">
-              <button
-                onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-                className="flex items-center gap-2 px-2 md:px-3 py-2 hover:bg-accent hover:text-accent-foreground rounded-md transition-colors"
+            <span className="merchant-topbar-breadcrumb">
+              Workspace <span>/</span>{' '}
+              <strong>
+                {pathname === '/dashboard'
+                  ? 'Overview'
+                  : pathname.includes('/storefront')
+                    ? 'Storefront editor'
+                    : pathname.includes('/billboards')
+                      ? 'Banners'
+                    : pathname.split('/')[2]?.replaceAll('-', ' ')}
+              </strong>
+            </span>
+          </div>
+          <div className="merchant-header-actions">
+            {store && (
+              <a
+                className="merchant-preview"
+                href={`${process.env.NEXT_PUBLIC_FRONTEND_URL || 'http://localhost:3000'}/${store.slug}`}
+                target="_blank"
+                rel="noreferrer"
               >
-                <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center">
-                  <span className="text-xs font-semibold">
-                    {user?.email?.charAt(0).toUpperCase() || 'U'}
-                  </span>
-                </div>
-                <span className="hidden md:block text-sm font-medium">
-                  {user?.name || 'User'}
-                </span>
-              </button>
-
-              {profileDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-lg z-50">
-                  <div className="p-3 border-b border-slate-200 dark:border-slate-700">
-                    <p className="font-medium text-sm">{user?.name}</p>
-                    <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
-                    <p className="text-xs text-muted-foreground capitalize mt-1">
-                      {user?.role}
-                    </p>
-                  </div>
-                  <div className="p-2">
-                    <Link
-                      href="/dashboard/profile"
-                      onClick={() => setProfileDropdownOpen(false)}
-                      className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md transition-colors"
-                    >
-                      <User className="h-4 w-4" />
-                      Profile Settings
-                    </Link>
-                    <button
-                      onClick={() => {
-                        setProfileDropdownOpen(false);
-                        handleLogout();
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors"
-                    >
-                      <LogOut className="h-4 w-4" />
-                      Logout
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+                View store
+                <ExternalLink size={14} />
+              </a>
+            )}
+            <button aria-label="Toggle theme" onClick={toggleTheme}>
+              {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
+            </button>
+            <Link
+              href="/dashboard/profile"
+              className="merchant-avatar"
+              aria-label="Account settings"
+            >
+              {(user.name || user.email).charAt(0).toUpperCase()}
+            </Link>
           </div>
         </header>
-
-        {/* Page Content */}
-        <main className="flex-1 overflow-auto">
-          <div className="p-4 md:p-6">{children}</div>
+        <main className="merchant-content">
+          {store?.platformSuspended && (
+            <div className="merchant-notice">
+              Your store is suspended by the platform. Contact platform support to restore access
+              for customers.
+            </div>
+          )}
+          {children}
         </main>
+        <footer className="merchant-workspace-footer">
+          Made for your everyday business.<span>Crabtile Merchant</span>
+        </footer>
       </div>
     </div>
   );

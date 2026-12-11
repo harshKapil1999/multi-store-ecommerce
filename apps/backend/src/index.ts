@@ -14,6 +14,8 @@ import { errorHandler } from './middleware/error-handler';
 import { validateStoreContext } from './middleware/store-context';
 
 // Import routes
+import platformRoutes from './routes/platform.routes';
+import { closePlatformDatabase } from './config/platform-database';
 import storeRoutes from './routes/store.routes';
 import billboardRoutes from './routes/billboard.routes';
 import productRoutes from './routes/product.routes';
@@ -41,13 +43,15 @@ if (process.env.NODE_ENV === 'production') {
     'RAZORPAY_KEY_ID',
     'RAZORPAY_KEY_SECRET',
     'RAZORPAY_WEBHOOK_SECRET',
-    'SMTP_USER',
-    'SMTP_PASS',
+    ...(process.env.MAIL_API_URL ? ['MAIL_API_TOKEN'] : ['SMTP_USER', 'SMTP_PASS']),
     'PUBLIC_STOREFRONT_URL',
   ];
   const missing = requiredEnvironment.filter((name) => !process.env[name]);
   if (missing.length > 0) {
     throw new Error(`Missing required production environment variables: ${missing.join(', ')}`);
+  }
+  if (process.env.MAIL_API_URL && new URL(process.env.MAIL_API_URL).protocol !== 'https:') {
+    throw new Error('MAIL_API_URL must use HTTPS');
   }
 }
 
@@ -58,32 +62,50 @@ const PORT = process.env.PORT || 4000;
 app.disable('x-powered-by');
 if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 app.use(helmet({ crossOriginResourcePolicy: false }));
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:3000,http://localhost:3001').split(',').map((origin) => origin.trim()).filter(Boolean);
-const isLocalDevOrigin = (origin: string) => /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+const allowedOrigins = (
+  process.env.ALLOWED_ORIGINS || 'http://localhost:3000,http://localhost:3001'
+)
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const isLocalDevOrigin = (origin: string) =>
+  /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 
-app.use(cors({
-  origin: (origin, callback) => {
-    // Allow requests with no origin (like mobile apps, curl, Postman)
-    if (!origin || allowedOrigins.includes(origin) || (process.env.NODE_ENV !== 'production' && isLocalDevOrigin(origin))) {
-      callback(null, true);
-    } else {
-      console.warn(`CORS blocked origin: ${origin}`);
-      callback(null, false);
-    }
-  },
-  credentials: true,
-}));
-app.use(express.json({
-  limit: '1mb',
-  verify: (req, _res, buffer) => {
-    if (req.url?.split('?')[0] === '/api/v1/payment/webhook') {
-      (req as express.Request & { rawBody?: string }).rawBody = buffer.toString('utf8');
-    }
-  },
-}));
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests with no origin (like mobile apps, curl, Postman)
+      if (
+        !origin ||
+        allowedOrigins.includes(origin) ||
+        (process.env.NODE_ENV !== 'production' && isLocalDevOrigin(origin))
+      ) {
+        callback(null, true);
+      } else {
+        console.warn(`CORS blocked origin: ${origin}`);
+        callback(null, false);
+      }
+    },
+    credentials: true,
+  })
+);
+app.use(
+  express.json({
+    limit: '1mb',
+    verify: (req, _res, buffer) => {
+      if (req.url?.split('?')[0] === '/api/v1/payment/webhook') {
+        (req as express.Request & { rawBody?: string }).rawBody = buffer.toString('utf8');
+      }
+    },
+  })
+);
 app.use(express.urlencoded({ extended: false, limit: '64kb', parameterLimit: 100 }));
 app.use(cookieParser());
-app.use(morgan(':method :url :status :response-time ms', { skip: (req) => /users|orders|customers|transactions|payment/.test(req.originalUrl) }));
+app.use(
+  morgan(':method :url :status :response-time ms', {
+    skip: (req) => /users|orders|customers|transactions|payment/.test(req.originalUrl),
+  })
+);
 app.use('/api/v1', (_req, res, next) => {
   res.setHeader('Cache-Control', 'private, no-store');
   next();
@@ -104,8 +126,8 @@ app.get('/', (req, res) => {
       pages: '/api/v1/stores/:storeId/pages',
       orders: '/api/v1/orders',
       users: '/api/v1/users',
-      upload: '/api/v1/media'
-    }
+      upload: '/api/v1/media',
+    },
   });
 });
 
@@ -116,15 +138,41 @@ app.use('/api/v1', catalogCache);
 app.post('/api/v1/delivery/events', shippingWebhook);
 
 // Store Management API
+app.use('/api/v1/platform', platformRoutes);
 app.use('/api/v1/stores', storeRoutes);
 
 // Store-scoped APIs with context validation
-app.use('/api/v1/stores/:storeId/billboards', optionalAuthenticate, validateStoreContext, billboardRoutes);
-app.use('/api/v1/stores/:storeId/categories', optionalAuthenticate, validateStoreContext, categoryRoutes);
-app.use('/api/v1/stores/:storeId/products', optionalAuthenticate, validateStoreContext, productRoutes);
+app.use(
+  '/api/v1/stores/:storeId/billboards',
+  optionalAuthenticate,
+  validateStoreContext,
+  billboardRoutes
+);
+app.use(
+  '/api/v1/stores/:storeId/categories',
+  optionalAuthenticate,
+  validateStoreContext,
+  categoryRoutes
+);
+app.use(
+  '/api/v1/stores/:storeId/products',
+  optionalAuthenticate,
+  validateStoreContext,
+  productRoutes
+);
 app.use('/api/v1/stores/:storeId/pages', optionalAuthenticate, validateStoreContext, pageRoutes);
-app.use('/api/v1/stores/:storeId/newsletter', optionalAuthenticate, validateStoreContext, newsletterRoutes);
-app.use('/api/v1/stores/:storeId/customers', optionalAuthenticate, validateStoreContext, customerRoutes);
+app.use(
+  '/api/v1/stores/:storeId/newsletter',
+  optionalAuthenticate,
+  validateStoreContext,
+  newsletterRoutes
+);
+app.use(
+  '/api/v1/stores/:storeId/customers',
+  optionalAuthenticate,
+  validateStoreContext,
+  customerRoutes
+);
 
 // Other routes
 app.use('/api/v1/orders', orderRoutes);
@@ -161,6 +209,7 @@ async function startServer() {
 
     server.close(async (error) => {
       try {
+        await closePlatformDatabase();
         await disconnectDB();
         await closeRedis();
       } finally {
@@ -174,9 +223,10 @@ async function startServer() {
   process.once('SIGINT', () => shutdown('SIGINT'));
 }
 
-if (require.main === module) startServer().catch((error) => {
-  console.error('Backend startup failed:', error);
-  process.exit(1);
-});
+if (require.main === module)
+  startServer().catch((error) => {
+    console.error('Backend startup failed:', error);
+    process.exit(1);
+  });
 
 export default app;

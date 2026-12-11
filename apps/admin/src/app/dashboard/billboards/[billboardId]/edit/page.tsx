@@ -9,7 +9,11 @@ import { Card } from '@/components/index';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 
-export default function EditBillboardPage({ params }: { params: Promise<{ billboardId: string }> }) {
+export default function EditBillboardPage({
+  params,
+}: {
+  params: Promise<{ billboardId: string }>;
+}) {
   const { billboardId } = use(params);
   const router = useRouter();
   const { selectedStoreId } = useSelectedStore();
@@ -56,7 +60,7 @@ export default function EditBillboardPage({ params }: { params: Promise<{ billbo
           </button>
         </Link>
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Edit Billboard</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Edit banner</h1>
           <p className="text-muted-foreground">Update {billboard.title}</p>
         </div>
       </div>

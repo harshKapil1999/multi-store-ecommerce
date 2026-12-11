@@ -21,9 +21,9 @@ class MailService {
   private isConfigured = false;
 
   constructor() {
-    if (process.env.NODE_ENV === 'test') return;
+    if (process.env.NODE_ENV === 'test' || process.env.MAIL_API_URL) return;
     if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-      console.warn('SMTP not configured. Transactional emails will be logged to console only.');
+      console.warn('SMTP not configured. Transactional emails are disabled.');
       return;
     }
 
@@ -70,11 +70,23 @@ class MailService {
     return `${storefrontUrl}/${store.slug}/order-success?orderId=${encodeURIComponent(String(orderData._id))}`;
   }
 
-  private async send(mailOptions: SendMailOptions, fallbackLabel: string) {
+  private async send(mailOptions: SendMailOptions) {
+    if (process.env.MAIL_API_URL && process.env.NODE_ENV !== 'test') {
+      const { to, subject, text, html } = mailOptions;
+      const response = await fetch(process.env.MAIL_API_URL, {
+        method: 'POST',
+        redirect: 'error',
+        headers: {
+          Authorization: `Bearer ${process.env.MAIL_API_TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ to, subject, text, html }),
+        signal: AbortSignal.timeout(25_000),
+      });
+      if (response.status !== 204) throw new Error(`Mail delivery failed (${response.status})`);
+      return;
+    }
     if (!this.isConfigured || !this.transporter) {
-      console.log(`[Email skipped - SMTP not configured] ${fallbackLabel}`);
-      console.log(`To: ${mailOptions.to}`);
-      console.log(`Subject: ${mailOptions.subject}`);
       return;
     }
 
@@ -100,8 +112,7 @@ class MailService {
             <p style="font-size:13px;line-height:1.6;color:#777777;margin:24px 0 0;">If you did not request this code, you can safely ignore this email.</p>
           </div>
         `,
-      },
-      `OTP ${otp}`
+      }
     );
   }
 
@@ -176,8 +187,7 @@ class MailService {
             ${trackingUrl ? `<a href="${escapeHtml(trackingUrl)}" style="display:inline-block;background:#111111;color:#ffffff;text-decoration:none;border-radius:999px;padding:14px 22px;font-weight:700;">Track your order</a>` : ''}
           </div>
         `,
-      },
-      `Order confirmation #${orderNumber}`
+      }
     );
   }
 
@@ -210,8 +220,7 @@ class MailService {
             <p style="font-size:14px;line-height:1.6;color:#666666;margin:0;">We will keep updating your order as it moves through fulfillment.</p>
           </div>
         `,
-      },
-      `Order status update #${orderNumber}`
+      }
     );
   }
 }

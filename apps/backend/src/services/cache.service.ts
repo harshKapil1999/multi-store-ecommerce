@@ -13,7 +13,12 @@ export async function getRedis() {
   if (!process.env.REDIS_URL || Date.now() < retryAfter) return null;
   if (!client) {
     client = createClient({ url: process.env.REDIS_URL, disableOfflineQueue: true,
-      socket: { connectTimeout: Number(process.env.REDIS_CONNECT_TIMEOUT_MS || 2000), reconnectStrategy: false } });
+      socket: {
+        connectTimeout: Number(process.env.REDIS_CONNECT_TIMEOUT_MS || 2000),
+        // TCP keepalive packets count as network activity for Railway Serverless.
+        keepAlive: false,
+        reconnectStrategy: false,
+      } });
     client.on('error', () => { retryAfter = Date.now() + 10_000; });
   }
   try {

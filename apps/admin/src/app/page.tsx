@@ -1,147 +1,346 @@
-'use client';
-
 import Link from 'next/link';
-import { useAuth } from '@/hooks/useAuth';
-import { Button } from '@/components/index';
 import {
   ArrowRight,
-  BarChart3,
+  ArrowUpRight,
+  Check,
+  CheckCheck,
+  ChevronRight,
+  Coffee,
   Layers3,
-  Loader2,
+  Leaf,
   Package,
-  ShieldCheck,
-  ShoppingCart,
+  Paintbrush,
+  ShoppingBag,
+  Sparkles,
   Store,
-  Users,
+  Truck,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
-
-export default function LandingPage() {
-  const { isAuthenticated, isLoading } = useAuth();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  if (!mounted) return null;
-
-  if (isLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-black text-white">
-        <div className="text-center">
-          <Loader2 className="mx-auto mb-4 h-12 w-12 animate-spin" />
-          <p className="text-neutral-400">Loading admin console...</p>
-        </div>
-      </div>
-    );
-  }
-
-  const dashboardHref = isAuthenticated ? '/dashboard' : '/login';
-
+import { getSession } from '@/lib/session';
+export const dynamic = 'force-dynamic';
+export default async function LandingPage() {
+  const session = await getSession();
+  const start = session ? '/dashboard' : '/signup';
   return (
-    <div className="min-h-screen bg-black text-white">
-      <header className="border-b border-white/10 bg-black">
-        <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 md:px-8">
-          <Link href="/" className="flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-white text-black">
-              <Store className="h-6 w-6" />
-            </span>
-            <div>
-              <p className="text-lg font-semibold">Commerce Admin</p>
-              <p className="text-xs text-neutral-400">Multi-store operations</p>
-            </div>
+    <div className="merchant-landing">
+      <header className="landing-header">
+        <Link href="/" className="landing-logo">
+          <span>
+            <Store size={22} />
+          </span>
+          crabtile<small>MERCHANT</small>
+        </Link>
+        <nav aria-label="Main navigation">
+          <a href="#your-store">Your storefront</a>
+          <a href="#everyday">Built for your day</a>
+          <a href="#getting-started">How it works</a>
+        </nav>
+        <div>
+          <Link className="landing-signin" href={session ? '/dashboard' : '/login'}>
+            {session ? 'Open dashboard' : 'Sign in'}
           </Link>
-          <Link href={dashboardHref}>
-            <Button className="rounded-full bg-white px-6 text-black hover:bg-neutral-200">
-              {isAuthenticated ? 'Open Dashboard' : 'Sign In'}
-              <ArrowRight className="ml-2 h-4 w-4" />
-            </Button>
+          <Link className="landing-button" href={start}>
+            {session ? 'Your workspace' : 'Create your store'}
+            <ArrowUpRight size={15} />
           </Link>
         </div>
       </header>
-
       <main>
-        <section className="mx-auto grid max-w-7xl gap-10 px-5 py-14 md:grid-cols-[0.95fr_1.05fr] md:px-8 md:py-20">
-          <div className="flex flex-col justify-center">
-            <div className="mb-6 inline-flex w-fit items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-sm font-medium text-neutral-300">
-              <ShieldCheck className="h-4 w-4 text-emerald-400" />
-              Firebase-secured admin access
-            </div>
-            <h1 className="max-w-3xl text-5xl font-semibold leading-none md:text-7xl">
-              Run every storefront from one clear command center.
+        <section className="landing-hero">
+          <div className="landing-hero-copy">
+            <span className="landing-eyebrow">
+              <i /> FOR THE PEOPLE BEHIND INDEPENDENT BUSINESSES
+            </span>
+            <h1>
+              A little shop.
+              <br />A world of{' '}
+              <br />
+              <em>possibility.</em>
+              <Sparkles className="landing-spark" size={35} />
             </h1>
-            <p className="mt-6 max-w-2xl text-lg leading-8 text-neutral-300">
-              Manage stores, billboards, products, variants, orders, and transactions with a focused
-              dashboard built for daily commerce operations.
+            <p>
+              You make something worth sharing.
+              <br />
+              We make it easier to bring it online.
             </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link href={dashboardHref}>
-                <Button size="lg" className="h-14 rounded-full bg-white px-8 text-base font-semibold text-black hover:bg-neutral-200">
-                  {isAuthenticated ? 'Enter Dashboard' : 'Access Console'}
-                  <ArrowRight className="ml-2 h-5 w-5" />
-                </Button>
+            <div className="landing-hero-actions">
+              <Link className="landing-button" href={start}>
+                {session ? 'Back to your store' : 'Let’s build your store'}
+                <ArrowRight size={17} />
               </Link>
-              <Link
-                href="/login"
-                className="inline-flex h-14 items-center justify-center rounded-full border border-white/15 px-8 text-base font-semibold text-white hover:bg-white/10"
-              >
-                Configure Firebase Login
-              </Link>
+              <a href="#getting-started">
+                See how it works
+                <ChevronRight size={16} />
+              </a>
+            </div>
+            <div className="landing-reassurance">
+              <span>
+                <Check size={14} />
+                Your own storefront
+              </span>
+              <span>
+                <Check size={14} />
+                Made for everyday business
+              </span>
             </div>
           </div>
-
-          <div className="rounded-lg border border-white/10 bg-neutral-950 p-4">
-            <div className="rounded-md border border-white/10 bg-black p-6">
-              <div className="mb-8 flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-neutral-400">Today</p>
-                  <h2 className="text-2xl font-semibold">Operations Snapshot</h2>
-                </div>
-                <span className="rounded-full bg-emerald-500/10 px-3 py-1 text-sm font-semibold text-emerald-300">
-                  Live
+          <div
+            className="landing-hero-visual"
+            aria-label="Illustrative preview of a merchant store"
+          >
+            <div className="landing-orbit landing-orbit-one" />
+            <div className="landing-orbit landing-orbit-two" />
+            <div className="landing-workspace">
+              <div className="landing-preview-top">
+                <span className="landing-preview-dot" />
+                <span className="landing-preview-dot" />
+                <span className="landing-preview-dot" />
+                <span className="landing-preview-address">
+                  <Store size={11} /> your-store.crabtile
                 </span>
               </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                {[
-                  { icon: Store, label: 'Stores', value: 'Active catalog control' },
-                  { icon: Package, label: 'Products', value: 'Variants and inventory' },
-                  { icon: ShoppingCart, label: 'Orders', value: 'Status and fulfillment' },
-                  { icon: BarChart3, label: 'Transactions', value: 'Razorpay reconciliation' },
-                ].map((item) => (
-                  <div key={item.label} className="rounded-md border border-white/10 bg-white/[0.03] p-5">
-                    <item.icon className="mb-5 h-6 w-6 text-white" />
-                    <h3 className="font-semibold">{item.label}</h3>
-                    <p className="mt-1 text-sm text-neutral-400">{item.value}</p>
-                  </div>
-                ))}
+              <div className="landing-preview-nav">
+                <span>
+                  the little store<span>✳</span>
+                </span>
+                <div>
+                  Our collection <ShoppingBag size={14} />
+                </div>
               </div>
+              <div className="landing-preview-hero">
+                <span>THOUGHTFULLY MADE. HAPPILY SHARED.</span>
+                <h2>
+                  Good things.
+                  <br />
+                  <em>Every day.</em>
+                </h2>
+                <span className="landing-preview-shop">
+                  Explore the collection <ArrowRight size={12} />
+                </span>
+                <div className="landing-preview-sun" />
+                <div className="landing-illustration-pot">
+                  <i />
+                  <i />
+                  <i />
+                  <span />
+                </div>
+                <div className="landing-illustration-tin">
+                  <Leaf size={27} />
+                  <span>
+                    DAILY
+                    <br />
+                    RITUAL
+                  </span>
+                  <small>LOOSE LEAF TEA</small>
+                </div>
+                <div className="landing-illustration-cup">
+                  <Coffee size={42} />
+                </div>
+              </div>
+              <div className="landing-preview-products">
+                <div>
+                  <i className="landing-product-art art-one">
+                    <Leaf size={24} />
+                  </i>
+                  <span>A little ritual</span>
+                  <small>Made with care</small>
+                </div>
+                <div>
+                  <i className="landing-product-art art-two">
+                    <Coffee size={26} />
+                  </i>
+                  <span>Your everyday favourite</span>
+                  <small>A moment for you</small>
+                </div>
+                <div>
+                  <i className="landing-product-art art-three">
+                    <ShoppingBag size={24} />
+                  </i>
+                  <span>Something lovely</span>
+                  <small>Picked by you</small>
+                </div>
+              </div>
+            </div>
+            <div className="landing-float landing-order-float">
+              <span>
+                <CheckCheck size={20} />
+              </span>
+              <div>
+                <strong>A new order. A happy moment.</strong>
+                <small>All the details, right in your dashboard.</small>
+              </div>
+            </div>
+            <div className="landing-float landing-edit-float">
+              <Paintbrush size={18} />
+              <span>A storefront that feels like you.</span>
+            </div>
+            <span className="landing-preview-label">AN ILLUSTRATION OF WHAT’S POSSIBLE</span>
+          </div>
+        </section>
+        <div className="landing-feature-rail">
+          <span>
+            <Store size={20} />
+            Your brand, front and centre
+          </span>
+          <span>
+            <Package size={20} />
+            Your products, beautifully presented
+          </span>
+          <span>
+            <Layers3 size={20} />
+            Your business, in one place
+          </span>
+        </div>
+        <section id="your-store" className="landing-story-section">
+          <div className="landing-section-heading">
+            <span className="landing-eyebrow">MORE YOU. LESS TO FIGURE OUT.</span>
+            <h2>
+              Make it feel
+              <br />
+              like <em>your shop.</em>
+            </h2>
+            <p>
+              From your first welcome to your favourite products, give every corner of your online
+              store a little personality.
+            </p>
+          </div>
+          <div className="landing-editor-demo">
+            <div className="landing-demo-heading">
+              <span>
+                <Paintbrush size={17} />
+                Your storefront
+              </span>
+              <span className="landing-demo-saved">
+                <Check size={12} />
+                Saved
+              </span>
+            </div>
+            {[
+              { icon: Store, label: 'A warm welcome', detail: 'Your banner, your story' },
+              {
+                icon: Package,
+                label: 'Your favourite products',
+                detail: 'Show the things you love',
+              },
+              { icon: Leaf, label: 'A little about you', detail: 'Give your business a voice' },
+            ].map((item, index) => (
+              <div key={item.label} className="landing-demo-section">
+                <span>0{index + 1}</span>
+                <item.icon size={18} />
+                <div>
+                  <strong>{item.label}</strong>
+                  <small>{item.detail}</small>
+                </div>
+                <Check size={15} />
+              </div>
+            ))}
+            <div className="landing-demo-note">
+              <Sparkles size={15} />
+              Add a section. Move it around. Make it yours.
             </div>
           </div>
         </section>
-
-        <section className="border-y border-white/10 bg-neutral-950">
-          <div className="mx-auto grid max-w-7xl gap-4 px-5 py-8 md:grid-cols-3 md:px-8">
+        <section id="everyday" className="landing-everyday">
+          <div className="landing-centred-heading">
+            <span className="landing-eyebrow">BEHIND EVERY LOVELY SHOP, A BUSY PERSON.</span>
+            <h2>
+              A little less admin.
+              <br />
+              <em>A little more possibility.</em>
+            </h2>
+          </div>
+          <div className="landing-benefits">
             {[
-              { icon: Layers3, title: 'Storefront publishing', copy: 'Toggle availability and keep each live store connected to its catalog.' },
-              { icon: Users, title: 'Customer workflows', copy: 'OTP login, checkout, order emails, and tracking stay attached to every order.' },
-              { icon: ShieldCheck, title: 'Payment safety', copy: 'Razorpay verification and webhook capture protect order creation and fulfillment.' },
-            ].map((feature) => (
-              <div key={feature.title} className="rounded-md border border-white/10 bg-black p-6">
-                <feature.icon className="mb-5 h-6 w-6 text-neutral-200" />
-                <h3 className="font-semibold">{feature.title}</h3>
-                <p className="mt-2 text-sm leading-6 text-neutral-400">{feature.copy}</p>
-              </div>
+              {
+                icon: Package,
+                title: 'A home for your products.',
+                copy: 'Photos, prices, variants and stock. Keep your collection clear and ready to shop.',
+                number: '01',
+              },
+              {
+                icon: ShoppingBag,
+                title: 'Take care of every order.',
+                copy: 'See what’s been ordered, follow payments and keep customers updated from one dashboard.',
+                number: '02',
+              },
+              {
+                icon: Paintbrush,
+                title: 'Keep things feeling fresh.',
+                copy: 'Change banners, arrange page sections and share your story whenever inspiration strikes.',
+                number: '03',
+              },
+            ].map((item) => (
+              <article key={item.title}>
+                <span className="landing-benefit-number">{item.number}</span>
+                <item.icon size={26} />
+                <h3>{item.title}</h3>
+                <p>{item.copy}</p>
+              </article>
             ))}
           </div>
         </section>
+        <section id="getting-started" className="landing-start">
+          <div className="landing-section-heading">
+            <span className="landing-eyebrow">THE NEXT CHAPTER STARTS SMALL.</span>
+            <h2>
+              From an idea
+              <br />
+              to <em>“we’re open.”</em>
+            </h2>
+            <Link className="landing-button" href={start}>
+              {session ? 'Open your store' : 'Start your store'}
+              <ArrowRight size={16} />
+            </Link>
+          </div>
+          <ol>
+            {[
+              {
+                title: 'Make yourself at home.',
+                copy: 'Create your merchant account and tell us a little about your business.',
+              },
+              {
+                title: 'Add your own touch.',
+                copy: 'Your basic pages are ready. Add products, choose your banners and make the storefront yours.',
+              },
+              {
+                title: 'Share it with the world.',
+                copy: 'Review your details, open your store and send customers your new shop link.',
+              },
+            ].map((item, index) => (
+              <li key={item.title}>
+                <span>0{index + 1}</span>
+                <div>
+                  <h3>{item.title}</h3>
+                  <p>{item.copy}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <section className="landing-final">
+          <span className="landing-eyebrow">HERE’S TO YOUR NEXT CHAPTER.</span>
+          <h2>
+            Your business deserves
+            <br />
+            <em>a lovely place online.</em>
+          </h2>
+          <Link className="landing-button" href={start}>
+            {session ? 'Go to your dashboard' : 'Create your store'}
+            <ArrowUpRight size={16} />
+          </Link>
+          <p>One account. One store. Something entirely yours.</p>
+        </section>
       </main>
-
-      <footer className="border-t border-white/10 bg-black py-8">
-        <div className="mx-auto max-w-7xl px-5 text-sm text-neutral-500 md:px-8">
-          © {new Date().getFullYear()} Commerce Admin. Built for multi-store retail teams.
+      <footer className="landing-footer">
+        <Link href="/" className="landing-logo">
+          <Store size={21} />
+          crabtile<small>MERCHANT</small>
+        </Link>
+        <span>Made for the people behind independent businesses.</span>
+        <div>
+          <Link href="/login">Merchant sign in</Link>
+          <Link href="/platform">Platform administration</Link>
         </div>
+        <small>© {new Date().getFullYear()} Crabtile</small>
       </footer>
     </div>
   );

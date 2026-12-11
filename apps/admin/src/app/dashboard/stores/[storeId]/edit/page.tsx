@@ -74,7 +74,7 @@ export default function EditStorePage({ params }: { params: Promise<{ storeId: s
       />
 
       {/* Billboard / Carousel Manager */}
-      <BillboardManager storeId={storeId} />
+
     </div>
   );
 }

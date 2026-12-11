@@ -33,7 +33,10 @@ export const validateStoreContext = async (
     }
 
     const user = (req as AuthRequest).user;
-    if (!store.isActive && !(user && (user.role === 'admin' || String(store.owner) === user.id))) {
+    if (
+      (!store.isActive || store.platformSuspended) &&
+      !(user && String(store.owner) === user.id)
+    ) {
       throw new AppError('Store is inactive', 403);
     }
 
@@ -49,7 +52,7 @@ export const validateStoreContext = async (
 };
 
 /**
- * Must run after authenticate. Admins can manage every store; store owners can
+ * Must run after authenticate. Every merchant role can
  * only mutate resources belonging to a store they own.
  */
 export const requireStoreAccess = (
@@ -63,11 +66,12 @@ export const requireStoreAccess = (
     return next(new AppError('Store access context is missing', 403));
   }
 
-  if (req.user.role === 'admin' || String(store.owner) === req.user.id) {
+  if (String(store.owner) === req.user.id) {
     return next();
   }
 
   return next(new AppError('Not authorized to manage this store', 403));
 };
 
-export const canReadDrafts = (req: StoreContextRequest & AuthRequest) => Boolean(req.user && (req.user.role === 'admin' || String(req.storeContext?.store.owner) === req.user.id));
+export const canReadDrafts = (req: StoreContextRequest & AuthRequest) =>
+  Boolean(req.user && String(req.storeContext?.store.owner) === req.user.id);

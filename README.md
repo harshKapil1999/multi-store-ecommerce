@@ -236,7 +236,9 @@ See [PostgreSQL, caching, shipping and scale-to-zero setup](docs/POSTGRES-REDIS-
 - Store-specific slugs and branding
 
 ### Admin Dashboard
-- Manage multiple stores from one interface
+- One verified merchant account owns one isolated store
+- Self-service signup, onboarding, editable storefront and starter pages
+- Separate platform database and administrator dashboard at `/platform`
 - Product inventory management
 - Order tracking and status updates
 - User role management (customer, store_owner, admin)
@@ -263,6 +265,8 @@ See [PostgreSQL, caching, shipping and scale-to-zero setup](docs/POSTGRES-REDIS-
 - Cloudflare R2 integration
 - Presigned URLs for secure uploads
 - Support for product images
+
+See [merchant stores and platform administration](docs/MERCHANT-PLATFORM.md) for onboarding, isolation, migration and platform setup.
 
 ## 🔐 Security
 
@@ -295,8 +299,8 @@ NEXT_PUBLIC_API_URL=http://localhost:4000/api
 
 ## 🚢 Deployment
 
-Production uses Vercel for the storefront and admin, Google Cloud Run in
-`asia-south1` for the API, and Firebase Hosting for the backend custom domain.
+Production uses Vercel for the storefront and admin, Railway Singapore for
+the API and Redis, and Neon Singapore for PostgreSQL.
 
 See [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) for the complete first-time
 setup, environment variables, DNS records, verification, future deployment,

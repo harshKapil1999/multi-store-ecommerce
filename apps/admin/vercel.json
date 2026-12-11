@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "pnpm --filter @repo/types build && pnpm build",
+  "buildCommand": "pnpm --filter @repo/types --filter @repo/utils build && pnpm build",
   "regions": [
     "sin1"
   ]

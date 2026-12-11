@@ -6,16 +6,32 @@ export async function fetcher<T>(endpoint: string, options: RequestInit = {}): P
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
     const { headers, ...requestOptions } = options;
 
-    const res = await fetch(`${API_URL}${endpoint}`, {
+    const optionsWithHeaders = {
         signal: AbortSignal.timeout(20000),
-        cache: 'no-store',
+        cache: 'no-store' as const,
         ...requestOptions,
         headers: {
             'Content-Type': 'application/json',
             ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
             ...headers,
         },
-    });
+    };
+    let res = await fetch(`${API_URL}${endpoint}`, optionsWithHeaders);
+    // A request can reach Railway before a sleeping API is ready. Retry the
+    // public catalog read once. Checkout and account actions retain their behavior.
+    if (
+        res.status === 502 &&
+        !token &&
+        (!requestOptions.method || requestOptions.method === 'GET') &&
+        !new Headers(headers).has('authorization') &&
+        !new Headers(headers).has('cookie') &&
+        /^\/stores(?:\/[^/?]+)*(?:\?.*)?$/.test(endpoint) &&
+        !/\/(?:orders|customers|newsletter|admin|stats)(?:\/|\?|$)/.test(endpoint)
+    ) {
+        await res.body?.cancel();
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        res = await fetch(`${API_URL}${endpoint}`, optionsWithHeaders);
+    }
 
     // Check if the response is actually JSON
     const contentType = res.headers.get('content-type');

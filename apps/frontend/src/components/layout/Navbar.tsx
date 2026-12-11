@@ -1,5 +1,6 @@
-"use client";
+'use client';
 
+import { storeHref } from '@repo/utils';
 import { useEffect, useState } from 'react';
 import { useStore } from '@/lib/store-context';
 import Link from 'next/link';
@@ -42,11 +43,12 @@ export function Navbar() {
 
   useEffect(() => {
     if (store?._id) {
-      api.get<CategoryWithChildren[]>(`/stores/${store._id}/categories/tree`)
+      api
+        .get<CategoryWithChildren[]>(`/stores/${store._id}/categories/tree`)
         .then((data) => {
-           if (Array.isArray(data)) setCategories(data);
+          if (Array.isArray(data)) setCategories(data);
         })
-        .catch(err => console.error(err));
+        .catch((err) => console.error(err));
     }
   }, [store?._id]);
 
@@ -61,10 +63,13 @@ export function Navbar() {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => {
       setIsSearching(true);
-      api.get<SearchSuggestion[]>(
-        `/stores/${store._id}/products/search/suggestions?search=${encodeURIComponent(query)}&limit=6`
-      )
-        .then((data) => { if (!controller.signal.aborted) setSuggestions(Array.isArray(data) ? data : []); })
+      api
+        .get<SearchSuggestion[]>(
+          `/stores/${store._id}/products/search/suggestions?search=${encodeURIComponent(query)}&limit=6`
+        )
+        .then((data) => {
+          if (!controller.signal.aborted) setSuggestions(Array.isArray(data) ? data : []);
+        })
         .catch(() => {
           if (!controller.signal.aborted) setSuggestions([]);
         })
@@ -92,30 +97,42 @@ export function Navbar() {
   if (isLoading || !store) return null;
 
   // Filter only top-level categories (those without parentId)
-  const topLevelCategories = categories.filter(cat => !cat.parentId);
-  
+  const topLevelCategories = categories.filter((cat) => !cat.parentId);
+
   // Helper function to recursively build nested structure for dropdowns
   const buildDropdownColumns = (children: CategoryWithChildren[]): any[] => {
-    return children.map(child => ({
+    return children.map((child) => ({
       title: child.name,
       links: [
         { label: 'View All', href: `/${store.slug}/category/${child.slug}` },
-        ...(child.children?.map(grand => ({
+        ...(child.children?.map((grand) => ({
           label: grand.name,
-          href: `/${store.slug}/category/${grand.slug}`
-        })) || [])
-      ]
+          href: `/${store.slug}/category/${grand.slug}`,
+        })) || []),
+      ],
     }));
   };
-  
+
   // Use top-level categories for navigation with their children as dropdown items
-  const navItems = topLevelCategories.map(cat => ({
-    label: cat.name,
-    href: `/${store.slug}/category/${cat.slug}`,
-    columns: cat.children && cat.children.length > 0 
-      ? buildDropdownColumns(cat.children)
-      : []
-  }));
+  const navItems =
+    store.navigation !== undefined
+      ? store.navigation.map((item) => ({
+          ...item,
+          href: storeHref(item.href || `/${store.slug}/products`, store.slug),
+          columns: item.columns?.map((column) => ({
+            ...column,
+            links: column.links.map((link) => ({
+              ...link,
+              href: storeHref(link.href, store.slug),
+            })),
+          })),
+        }))
+      : topLevelCategories.map((cat) => ({
+          label: cat.name,
+          href: `/${store.slug}/category/${cat.slug}`,
+          columns:
+            cat.children && cat.children.length > 0 ? buildDropdownColumns(cat.children) : [],
+        }));
 
   const itemCount = getItemCount(store._id);
   const wishlistCount = wishlistItems.filter((item) => item.storeId === store._id).length;
@@ -137,16 +154,22 @@ export function Navbar() {
     if (searchQuery.trim().length < 2) return null;
 
     return (
-      <div className={mobile
-        ? 'h-full overflow-y-auto border-t border-gray-200 bg-white dark:border-white/10 dark:bg-black'
-        : 'absolute right-0 top-12 w-96 overflow-hidden rounded-md border border-gray-200 bg-white shadow-xl dark:border-white/10 dark:bg-zinc-950'
-      }>
+      <div
+        className={
+          mobile
+            ? 'h-full overflow-y-auto border-t border-gray-200 bg-white dark:border-white/10 dark:bg-black'
+            : 'absolute right-0 top-12 w-96 overflow-hidden rounded-md border border-gray-200 bg-white shadow-xl dark:border-white/10 dark:bg-zinc-950'
+        }
+      >
         {isSearching ? (
           <p className="px-4 py-5 text-sm text-gray-500">Finding products...</p>
         ) : suggestions.length > 0 ? (
           <ul>
             {suggestions.map((product) => (
-              <li key={product._id} className="border-b border-gray-100 last:border-0 dark:border-white/10">
+              <li
+                key={product._id}
+                className="border-b border-gray-100 last:border-0 dark:border-white/10"
+              >
                 <Link
                   href={`/${store.slug}/product/${product.slug}`}
                   onClick={() => {
@@ -155,22 +178,34 @@ export function Navbar() {
                   }}
                   className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 dark:hover:bg-white/5"
                 >
-                  <img src={product.featuredImage} alt="" className="h-12 w-12 bg-gray-100 object-cover dark:bg-zinc-900" />
+                  <img
+                    src={product.featuredImage}
+                    alt=""
+                    className="h-12 w-12 bg-gray-100 object-cover dark:bg-zinc-900"
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{product.name}</span>
-                    <span className="text-xs text-gray-500">₹{product.sellingPrice.toLocaleString('en-IN')}</span>
+                    <span className="text-xs text-gray-500">
+                      ₹{product.sellingPrice.toLocaleString('en-IN')}
+                    </span>
                   </span>
                 </Link>
               </li>
             ))}
             <li>
-              <button type="button" onClick={goToSearchResults} className="w-full px-4 py-4 text-left text-sm font-semibold hover:bg-gray-50 dark:hover:bg-white/5">
+              <button
+                type="button"
+                onClick={goToSearchResults}
+                className="w-full px-4 py-4 text-left text-sm font-semibold hover:bg-gray-50 dark:hover:bg-white/5"
+              >
                 View all results for “{searchQuery.trim()}”
               </button>
             </li>
           </ul>
         ) : (
-          <p className="px-4 py-5 text-sm text-gray-500">No suggestions yet. Press Enter to search.</p>
+          <p className="px-4 py-5 text-sm text-gray-500">
+            No suggestions yet. Press Enter to search.
+          </p>
         )}
       </div>
     );
@@ -182,7 +217,10 @@ export function Navbar() {
         <TopBar />
         <div className="container mx-auto px-4 md:px-8 h-16 flex items-center justify-between">
           {/* Logo */}
-          <Link href={`/${store.slug}`} className="z-50 flex max-w-[96px] items-center gap-2 md:max-w-none">
+          <Link
+            href={`/${store.slug}`}
+            className="z-50 flex max-w-[96px] items-center gap-2 md:max-w-none"
+          >
             {store.logo ? (
               <img src={store.logo} alt={store.name} className="h-8 max-w-full object-contain" />
             ) : (
@@ -197,8 +235,8 @@ export function Navbar() {
             <ul className="flex items-center gap-8 h-full">
               {navItems.map((item, index) => (
                 <li key={index} className="h-full flex items-center group">
-                  <Link 
-                    href={item.href || '#'} 
+                  <Link
+                    href={item.href || '#'}
                     className="font-medium text-sm text-gray-900 dark:text-white hover:text-gray-600 dark:hover:text-gray-300 transition-colors py-4 border-b-2 border-transparent hover:border-black dark:hover:border-white"
                   >
                     {item.label}
@@ -221,9 +259,9 @@ export function Navbar() {
               >
                 <Search className="w-4 h-4 text-gray-500" />
               </button>
-              <input 
-                type="text" 
-                placeholder="Search" 
+              <input
+                type="text"
+                placeholder="Search"
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
                 aria-label={`Search ${store.name}`}
@@ -240,16 +278,25 @@ export function Navbar() {
             >
               <Search className="h-6 w-6" />
             </button>
-            
+
             <div className="hidden items-center gap-1 md:flex">
               <ThemeToggle />
 
               {isAuthenticated ? (
-                <Link href={`/${store.slug}/account`} className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-full transition-colors" aria-label="Your account">
+                <Link
+                  href={`/${store.slug}/account`}
+                  className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-full transition-colors"
+                  aria-label="Your account"
+                >
                   <UserRound className="h-6 w-6" />
                 </Link>
               ) : (
-                <button type="button" onClick={() => setIsLoginOpen(true)} className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-full transition-colors" aria-label="Sign in">
+                <button
+                  type="button"
+                  onClick={() => setIsLoginOpen(true)}
+                  className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-full transition-colors"
+                  aria-label="Sign in"
+                >
                   <UserRound className="h-6 w-6" />
                 </button>
               )}
@@ -267,8 +314,8 @@ export function Navbar() {
                 )}
               </Link>
             </div>
-            
-            <button 
+
+            <button
               onClick={() => setIsCartOpen(true)}
               className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-full transition-colors relative"
               aria-label={`Open bag with ${itemCount} items`}
@@ -280,8 +327,8 @@ export function Navbar() {
                 </span>
               )}
             </button>
-            
-            <button 
+
+            <button
               onClick={() => setIsMobileMenuOpen(true)}
               className="lg:hidden p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-full transition-colors"
               aria-label="Open navigation menu"
@@ -294,19 +341,23 @@ export function Navbar() {
 
       {/* Cart Sidebar */}
       <CartSidebar isOpen={isCartOpen} onClose={() => setIsCartOpen(false)} />
-      
+
       {/* Mobile Menu */}
-      <MobileSidebar 
-        isOpen={isMobileMenuOpen} 
-        onClose={() => setIsMobileMenuOpen(false)} 
-        categories={categories} 
+      <MobileSidebar
+        isOpen={isMobileMenuOpen}
+        onClose={() => setIsMobileMenuOpen(false)}
+        categories={categories}
         onSignIn={() => {
           setIsMobileMenuOpen(false);
           setIsLoginOpen(true);
         }}
       />
 
-      <OtpModal isOpen={isLoginOpen} onClose={() => setIsLoginOpen(false)} onSuccess={() => setIsLoginOpen(false)} />
+      <OtpModal
+        isOpen={isLoginOpen}
+        onClose={() => setIsLoginOpen(false)}
+        onSuccess={() => setIsLoginOpen(false)}
+      />
 
       {isSearchOpen && (
         <div className="fixed inset-0 z-[80] flex h-[100dvh] flex-col overflow-hidden bg-white text-black dark:bg-black dark:text-white md:hidden">
@@ -322,13 +373,22 @@ export function Navbar() {
                 className="w-full rounded-full border-0 bg-gray-100 py-3 pl-11 pr-4 text-base outline-none ring-0 dark:bg-white/10"
               />
             </form>
-            <button type="button" onClick={() => setIsSearchOpen(false)} className="shrink-0 rounded-full p-2 hover:bg-gray-100 dark:hover:bg-white/10" aria-label="Close search">
+            <button
+              type="button"
+              onClick={() => setIsSearchOpen(false)}
+              className="shrink-0 rounded-full p-2 hover:bg-gray-100 dark:hover:bg-white/10"
+              aria-label="Close search"
+            >
               <X className="h-6 w-6" />
             </button>
           </div>
           <div className="min-h-0 flex-1">
-            {searchQuery.trim().length >= 2 ? searchSuggestions(true) : (
-              <div className="px-5 py-8 text-sm text-gray-500">Start typing to find products in this store.</div>
+            {searchQuery.trim().length >= 2 ? (
+              searchSuggestions(true)
+            ) : (
+              <div className="px-5 py-8 text-sm text-gray-500">
+                Start typing to find products in this store.
+              </div>
             )}
           </div>
         </div>

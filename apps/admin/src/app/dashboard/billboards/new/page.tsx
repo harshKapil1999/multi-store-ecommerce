@@ -35,15 +35,14 @@ export default function NewBillboardPage() {
           </button>
         </Link>
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Create New Billboard</h1>
-          <p className="text-muted-foreground">Add a new billboard to your store</p>
+          <h1 className="text-3xl font-bold tracking-tight">Create a banner</h1>
+          <p className="text-muted-foreground">
+            Add an image and choose where customers will see it.
+          </p>
         </div>
       </div>
 
-      <BillboardForm
-        onSubmit={handleSubmit}
-        isLoading={createMutation.isPending}
-      />
+      <BillboardForm onSubmit={handleSubmit} isLoading={createMutation.isPending} />
     </div>
   );
 }

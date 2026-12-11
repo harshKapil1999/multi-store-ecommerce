@@ -1,6 +1,6 @@
-"use client";
+'use client';
 
-import { getShipping } from '@repo/types';
+import { getShipping, DEFAULT_COMMERCE_SETTINGS } from '@repo/types';
 import { useCart } from '@/lib/cart-store';
 import { useStore } from '@/lib/store-context';
 import { Button } from '@/components/ui/Button';
@@ -25,13 +25,14 @@ export default function BagPage() {
     <div className="min-h-screen bg-white dark:bg-black pt-20">
       <main className="container mx-auto px-4 md:px-8 py-8 md:py-12 max-w-7xl">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
-
           {/* Left Column: Bag Items */}
           <div className="lg:col-span-2 space-y-8">
             <div>
               <h1 className="text-2xl font-semibold mb-2">Bag</h1>
               <p className="text-gray-500 text-sm">
-                {storeItems.length === 0 ? "There are no items in your bag." : `${storeItems.length} items in your bag`}
+                {storeItems.length === 0
+                  ? 'There are no items in your bag.'
+                  : `${storeItems.length} items in your bag`}
               </p>
             </div>
 
@@ -54,7 +55,10 @@ export default function BagPage() {
                     >
                       <div className="w-40 h-40 bg-gray-50 dark:bg-zinc-900 rounded-md overflow-hidden flex-shrink-0">
                         <img
-                          src={item.variant?.images?.[item.variant?.featuredImageIndex || 0] || item.product?.featuredImage}
+                          src={
+                            item.variant?.images?.[item.variant?.featuredImageIndex || 0] ||
+                            item.product?.featuredImage
+                          }
                           alt={item.product?.name}
                           className="w-full h-full object-cover"
                         />
@@ -64,7 +68,9 @@ export default function BagPage() {
                         <div>
                           <div className="flex justify-between items-start mb-1">
                             <h3 className="font-semibold text-lg">{item.product?.name}</h3>
-                            <span className="font-semibold">MRP : ₹{price.toLocaleString('en-IN')}</span>
+                            <span className="font-semibold">
+                              MRP : ₹{price.toLocaleString('en-IN')}
+                            </span>
                           </div>
                           {item.selectedAttributes && (
                             <p className="text-gray-500 text-sm mt-1">
@@ -81,11 +87,20 @@ export default function BagPage() {
                               <span className="text-sm text-gray-500">Quantity</span>
                               <select
                                 value={item.quantity}
-                                onChange={(e) => updateQuantity(item.storeId, item.productId, parseInt(e.target.value), item.variantId)}
+                                onChange={(e) =>
+                                  updateQuantity(
+                                    item.storeId,
+                                    item.productId,
+                                    parseInt(e.target.value),
+                                    item.variantId
+                                  )
+                                }
                                 className="bg-transparent border-none p-0 pr-6 text-sm font-medium focus:ring-0 cursor-pointer"
                               >
-                                {[1,2,3,4,5,6,7,8,9,10].map(n => (
-                                  <option key={n} value={n}>{n}</option>
+                                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                                  <option key={n} value={n}>
+                                    {n}
+                                  </option>
                                 ))}
                               </select>
                             </div>
@@ -97,7 +112,9 @@ export default function BagPage() {
                             onClick={() => {
                               if (item.product) addWishlistItem(item.product);
                               removeItem(item.storeId, item.productId, item.variantId);
-                              toast.success(`${item.product?.name || 'Item'} moved to your wishlist`);
+                              toast.success(
+                                `${item.product?.name || 'Item'} moved to your wishlist`
+                              );
                             }}
                             className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-full transition-colors"
                             aria-label={`Move ${item.product?.name || 'item'} to wishlist`}
@@ -135,7 +152,7 @@ export default function BagPage() {
 
               <div className="flex justify-between items-center text-sm">
                 <span>Estimated Delivery & Handling</span>
-                <span>{delivery === 0 ? "Free" : `₹ ${delivery.toLocaleString('en-IN')}`}</span>
+                <span>{delivery === 0 ? 'Free' : `₹ ${delivery.toLocaleString('en-IN')}`}</span>
               </div>
 
               <div className="border-y border-gray-100 dark:border-white/10 py-6 my-6 flex justify-between items-center font-semibold text-lg">
@@ -146,8 +163,10 @@ export default function BagPage() {
 
             <div className="rounded-2xl bg-gray-50 p-4 text-sm text-gray-500 dark:bg-white/5 dark:text-gray-400">
               {delivery === 0
-                ? (storeItems.length > 0 ? 'You unlocked free delivery.' : 'Your bag is ready for products.')
-                : `Add ₹${Math.max(0, 2501 - subtotal).toLocaleString('en-IN')} more for free delivery.`}
+                ? storeItems.length > 0
+                  ? 'You unlocked free delivery.'
+                  : 'Your bag is ready for products.'
+                : `Add ₹${Math.max(0, (store.commerce?.freeShippingThreshold ?? DEFAULT_COMMERCE_SETTINGS.freeShippingThreshold) - subtotal).toLocaleString('en-IN')} more for free delivery.`}
             </div>
 
             <div className="space-y-3">
@@ -158,13 +177,15 @@ export default function BagPage() {
                   </Button>
                 </Link>
               ) : (
-                <Button disabled className="w-full py-6 rounded-full text-base font-bold bg-black text-white transition-opacity">
+                <Button
+                  disabled
+                  className="w-full py-6 rounded-full text-base font-bold bg-black text-white transition-opacity"
+                >
                   Member Checkout
                 </Button>
               )}
             </div>
           </div>
-
         </div>
       </main>
     </div>

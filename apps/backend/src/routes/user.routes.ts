@@ -6,13 +6,30 @@ import { authRateLimit } from '../middleware/rate-limit';
 
 const router: Router = Router();
 
+router.post('/merchant/session', authRateLimit, userController.exchangeMerchantSession);
+router.post(
+  '/merchant/register',
+  authRateLimit,
+  [
+    body('email').isEmail().trim().toLowerCase(),
+    body('password').isString().isLength({ min: 12, max: 128 }),
+    body('otp')
+      .isString()
+      .matches(/^\d{6}$/),
+    body('name').isString().trim().isLength({ min: 1, max: 120 }),
+  ],
+  userController.register
+);
+
 // Public routes
 router.post(
   '/register',
   [
     body('email').isEmail().trim().toLowerCase(),
     body('password').isString().isLength({ min: 12, max: 128 }),
-    body('otp').isString().matches(/^\d{6}$/),
+    body('otp')
+      .isString()
+      .matches(/^\d{6}$/),
     body('name').isString().trim().isLength({ min: 1, max: 120 }),
   ],
   authRateLimit,
@@ -26,8 +43,24 @@ router.post(
   userController.login
 );
 
-router.post('/send-otp', authRateLimit, [body('email').isString().trim().isEmail().isLength({ max: 254 }).toLowerCase()], userController.sendOtp);
-router.post('/verify-otp', authRateLimit, [body('email').isString().trim().isEmail().isLength({ max: 254 }).toLowerCase(), body('otp').isString().matches(/^\d{6}$/), body('name').optional().isString().trim().isLength({ min: 1, max: 120 })], userController.verifyOtp);
+router.post(
+  '/send-otp',
+  authRateLimit,
+  [body('email').isString().trim().isEmail().isLength({ max: 254 }).toLowerCase()],
+  userController.sendOtp
+);
+router.post(
+  '/verify-otp',
+  authRateLimit,
+  [
+    body('email').isString().trim().isEmail().isLength({ max: 254 }).toLowerCase(),
+    body('otp')
+      .isString()
+      .matches(/^\d{6}$/),
+    body('name').optional().isString().trim().isLength({ min: 1, max: 120 }),
+  ],
+  userController.verifyOtp
+);
 
 // Protected routes
 router.get('/me', authenticate, userController.getCurrentUser);
@@ -35,10 +68,7 @@ router.get('/me', authenticate, userController.getCurrentUser);
 router.put(
   '/profile',
   authenticate,
-  [
-    body('name').optional().trim(),
-    body('email').optional().isEmail().trim().toLowerCase(),
-  ],
+  [body('name').optional().trim(), body('email').optional().isEmail().trim().toLowerCase()],
   userController.updateProfile
 );
 

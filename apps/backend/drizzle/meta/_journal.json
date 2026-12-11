@@ -29,6 +29,20 @@
       "when": 1791477460203,
       "tag": "0003_pink_mauler",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1792250000000,
+      "tag": "0004_merchant_platform",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792339166504,
+      "tag": "0005_page_sections_and_banners",
+      "breakpoints": true
     }
   ]
 }

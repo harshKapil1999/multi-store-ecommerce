@@ -1,27 +1,71 @@
 import { Request, Response } from 'express';
 import { newId, isValidId } from '../db/repository';
+import { Product } from '../models/product.model';
+import { Category } from '../models/category.model';
+import { Billboard } from '../models/billboard.model';
+import { Store } from '../models/store.model';
+import { POLICY_TITLES, policySections } from '@repo/types';
 import { Page } from '../models/page.model';
-import type { CreatePageInput, UpdatePageInput, AddPageSectionInput, UpdatePageSectionInput } from '@repo/types';
+import type {
+  CreatePageInput,
+  UpdatePageInput,
+  AddPageSectionInput,
+  UpdatePageSectionInput,
+} from '@repo/types';
 import sanitizeHtml from 'sanitize-html';
 
-const sanitizeContent = (value?: string) => value ? sanitizeHtml(value, {
-  allowedTags: sanitizeHtml.defaults.allowedTags.concat(['h1', 'h2', 'img']),
-  allowedAttributes: {
-    ...sanitizeHtml.defaults.allowedAttributes,
-    a: ['href', 'target', 'rel'],
-    img: ['src', 'alt', 'title', 'width', 'height'],
-  },
-  allowedSchemes: ['http', 'https', 'mailto'],
-  transformTags: {
-    a: sanitizeHtml.simpleTransform('a', { rel: 'noopener noreferrer' }, true),
-  },
-}) : value;
+const sanitizeContent = (value?: string) =>
+  value
+    ? sanitizeHtml(value, {
+        allowedTags: sanitizeHtml.defaults.allowedTags.concat(['h1', 'h2', 'img']),
+        allowedAttributes: {
+          ...sanitizeHtml.defaults.allowedAttributes,
+          a: ['href', 'target', 'rel'],
+          img: ['src', 'alt', 'title', 'width', 'height'],
+        },
+        allowedSchemes: ['http', 'https', 'mailto'],
+        transformTags: {
+          a: sanitizeHtml.simpleTransform('a', { rel: 'noopener noreferrer' }, true),
+        },
+      })
+    : value;
 
-const sanitizeSections = (sections: any[] = []) => sections.map((section) => ({
-  ...section,
-  content: sanitizeContent(section.content),
-  html: sanitizeContent(section.html),
-}));
+const sanitizeSections = (sections: any[] = []) =>
+  sections.map((section) => ({
+    ...section,
+    content: sanitizeContent(section.content),
+    html: sanitizeContent(section.html),
+  }));
+
+async function validatePageResources(storeId: string, sections: any[]) {
+  for (const [Model, ids] of [
+    [Product, [...new Set(sections.flatMap((section) => section.productIds || []))]],
+    [
+      Category,
+      [
+        ...new Set(
+          sections.flatMap((section) => [
+            ...(section.categoryIds || []),
+            ...(section.categoryFilter ? [section.categoryFilter] : []),
+          ])
+        ),
+      ],
+    ],
+    [
+      Billboard,
+      [
+        ...new Set(
+          sections.flatMap((section) => (section.billboardId ? [section.billboardId] : []))
+        ),
+      ],
+    ],
+  ] as const) {
+    if (ids.length && (await Model.countDocuments({ _id: { $in: ids }, storeId })) !== ids.length)
+      throw Object.assign(new Error('Page selections must belong to this store.'), {
+        statusCode: 400,
+      });
+  }
+}
 
 /**
  * Get all pages for a store
@@ -38,7 +82,7 @@ export const getPages = async (req: Request, res: Response) => {
       data: pages,
     });
   } catch (error: any) {
-    res.status(500).json({
+    res.status(error.statusCode || 500).json({
       success: false,
       message: 'Failed to fetch pages',
       ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
@@ -48,10 +92,15 @@ export const getPages = async (req: Request, res: Response) => {
 
 export const getAdminPages = async (req: Request, res: Response) => {
   try {
-    const pages = await Page.find({ storeId: req.params.storeId }).sort({ isHomePage: -1, createdAt: -1 });
+    const pages = await Page.find({ storeId: req.params.storeId }).sort({
+      isHomePage: -1,
+      createdAt: -1,
+    });
     res.json({ success: true, data: pages });
   } catch (error: any) {
-    res.status(500).json({ success: false, message: 'Failed to fetch pages', error: error.message });
+    res
+      .status(error.statusCode || 500)
+      .json({ success: false, message: 'Failed to fetch pages', error: error.message });
   }
 };
 
@@ -71,12 +120,23 @@ export const getPage = async (req: Request, res: Response) => {
       });
     }
 
+    if (!page.sections.length && POLICY_TITLES[page.slug]) {
+      const store = await Store.findById(storeId);
+      page.sections = policySections(page.slug, store?.commerce).map((item, order) => ({
+        _id: newId(),
+        type: 'text_content',
+        title: item.title,
+        content: `<p>${sanitizeHtml(item.text, { allowedTags: [], allowedAttributes: {} })}</p>`,
+        order,
+        isVisible: true,
+      }));
+    }
     res.json({
       success: true,
       data: page,
     });
   } catch (error: any) {
-    res.status(500).json({
+    res.status(error.statusCode || 500).json({
       success: false,
       message: 'Failed to fetch page',
       ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
@@ -105,7 +165,7 @@ export const getPageBySlug = async (req: Request, res: Response) => {
       data: page,
     });
   } catch (error: any) {
-    res.status(500).json({
+    res.status(error.statusCode || 500).json({
       success: false,
       message: 'Failed to fetch page',
       ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
@@ -134,7 +194,7 @@ export const getHomePage = async (req: Request, res: Response) => {
       data: page,
     });
   } catch (error: any) {
-    res.status(500).json({
+    res.status(error.statusCode || 500).json({
       success: false,
       message: 'Failed to fetch home page',
       ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
@@ -150,6 +210,7 @@ export const createPage = async (req: Request, res: Response) => {
     const { storeId } = req.params;
     const pageData: CreatePageInput = req.body;
 
+    await validatePageResources(storeId, pageData.sections || []);
     const page = await Page.create({
       ...pageData,
       storeId,
@@ -169,7 +230,7 @@ export const createPage = async (req: Request, res: Response) => {
       });
     }
 
-    res.status(500).json({
+    res.status(error.statusCode || 500).json({
       success: false,
       message: 'Failed to create page',
       ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
@@ -188,11 +249,11 @@ export const updatePage = async (req: Request, res: Response) => {
       ...(req.body.sections ? { sections: sanitizeSections(req.body.sections) } : {}),
     };
 
-    const page = await Page.findOneAndUpdate(
-      { _id: pageId, storeId },
-      updateData,
-      { new: true, runValidators: true }
-    );
+    await validatePageResources(storeId, req.body.sections || []);
+    const page = await Page.findOneAndUpdate({ _id: pageId, storeId }, updateData, {
+      new: true,
+      runValidators: true,
+    });
 
     if (!page) {
       return res.status(404).json({
@@ -214,7 +275,7 @@ export const updatePage = async (req: Request, res: Response) => {
       });
     }
 
-    res.status(500).json({
+    res.status(error.statusCode || 500).json({
       success: false,
       message: 'Failed to update page',
       ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
@@ -243,7 +304,7 @@ export const deletePage = async (req: Request, res: Response) => {
       message: 'Page deleted successfully',
     });
   } catch (error: any) {
-    res.status(500).json({
+    res.status(error.statusCode || 500).json({
       success: false,
       message: 'Failed to delete page',
       ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
@@ -276,7 +337,7 @@ export const togglePublish = async (req: Request, res: Response) => {
       message: `Page ${page.isPublished ? 'published' : 'unpublished'} successfully`,
     });
   } catch (error: any) {
-    res.status(500).json({
+    res.status(error.statusCode || 500).json({
       success: false,
       message: 'Failed to toggle publish status',
       ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
@@ -289,6 +350,7 @@ export const togglePublish = async (req: Request, res: Response) => {
  */
 export const addSection = async (req: Request, res: Response) => {
   try {
+    await validatePageResources(req.params.storeId, [req.body]);
     const { storeId, pageId } = req.params;
     const sectionData: AddPageSectionInput = {
       ...req.body,
@@ -306,14 +368,12 @@ export const addSection = async (req: Request, res: Response) => {
     }
 
     // Find the maximum order number
-    const maxOrder = page.sections.length > 0
-      ? Math.max(...page.sections.map(s => s.order))
-      : -1;
+    const maxOrder = page.sections.length > 0 ? Math.max(...page.sections.map((s) => s.order)) : -1;
 
     page.sections.push({
       ...sectionData,
       _id: newId(),
-      order: sectionData.order ?? (maxOrder + 1),
+      order: sectionData.order ?? maxOrder + 1,
       isVisible: sectionData.isVisible ?? true,
     } as any);
 
@@ -325,7 +385,7 @@ export const addSection = async (req: Request, res: Response) => {
       message: 'Section added successfully',
     });
   } catch (error: any) {
-    res.status(500).json({
+    res.status(error.statusCode || 500).json({
       success: false,
       message: 'Failed to add section',
       ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
@@ -338,6 +398,7 @@ export const addSection = async (req: Request, res: Response) => {
  */
 export const updateSection = async (req: Request, res: Response) => {
   try {
+    await validatePageResources(req.params.storeId, [req.body]);
     const { storeId, pageId, sectionId } = req.params;
     const sectionData: Partial<UpdatePageSectionInput> = {
       ...req.body,
@@ -354,7 +415,7 @@ export const updateSection = async (req: Request, res: Response) => {
       });
     }
 
-    const sectionIndex = page.sections.findIndex(s => String(s._id) === sectionId);
+    const sectionIndex = page.sections.findIndex((s) => String(s._id) === sectionId);
 
     if (sectionIndex === -1) {
       return res.status(404).json({
@@ -377,7 +438,7 @@ export const updateSection = async (req: Request, res: Response) => {
       message: 'Section updated successfully',
     });
   } catch (error: any) {
-    res.status(500).json({
+    res.status(error.statusCode || 500).json({
       success: false,
       message: 'Failed to update section',
       ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
@@ -401,7 +462,7 @@ export const deleteSection = async (req: Request, res: Response) => {
       });
     }
 
-    page.sections = page.sections.filter(s => String(s._id) !== sectionId);
+    page.sections = page.sections.filter((s) => String(s._id) !== sectionId);
 
     await page.save();
 
@@ -411,7 +472,7 @@ export const deleteSection = async (req: Request, res: Response) => {
       message: 'Section deleted successfully',
     });
   } catch (error: any) {
-    res.status(500).json({
+    res.status(error.statusCode || 500).json({
       success: false,
       message: 'Failed to delete section',
       ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
@@ -436,17 +497,27 @@ export const reorderSections = async (req: Request, res: Response) => {
       });
     }
 
-    if (!Array.isArray(sectionIds) || sectionIds.length !== page.sections.length || new Set(sectionIds).size !== sectionIds.length || sectionIds.some(id => !page.sections.some(s => String(s._id) === id))) return res.status(400).json({ success: false, message: 'Include each section exactly once.' });
+    if (
+      !Array.isArray(sectionIds) ||
+      sectionIds.length !== page.sections.length ||
+      new Set(sectionIds).size !== sectionIds.length ||
+      sectionIds.some((id) => !page.sections.some((s) => String(s._id) === id))
+    )
+      return res
+        .status(400)
+        .json({ success: false, message: 'Include each section exactly once.' });
 
     // Reorder sections based on sectionIds array
-    const reorderedSections = sectionIds.map((id, index) => {
-      const section = page.sections.find(s => String(s._id) === id);
-      if (section) {
-        section.order = index;
-        return section;
-      }
-      return null;
-    }).filter(Boolean);
+    const reorderedSections = sectionIds
+      .map((id, index) => {
+        const section = page.sections.find((s) => String(s._id) === id);
+        if (section) {
+          section.order = index;
+          return section;
+        }
+        return null;
+      })
+      .filter(Boolean);
 
     page.sections = reorderedSections as any;
     await page.save();
@@ -457,7 +528,7 @@ export const reorderSections = async (req: Request, res: Response) => {
       message: 'Sections reordered successfully',
     });
   } catch (error: any) {
-    res.status(500).json({
+    res.status(error.statusCode || 500).json({
       success: false,
       message: 'Failed to reorder sections',
       ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),

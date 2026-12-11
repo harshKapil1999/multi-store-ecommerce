@@ -1,22 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  ADMIN_SESSION_COOKIE,
-  createSessionToken,
-  getSessionCookieOptions,
-} from '@/lib/session';
+import { ADMIN_SESSION_COOKIE, createSessionToken, getSessionCookieOptions } from '@/lib/session';
 import { verifyFirebaseIdToken } from '@/lib/firebase/admin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-function getAllowedAdminEmails() {
-  return (process.env.FIREBASE_ADMIN_EMAILS || '')
-    .split(',')
-    .map((email) => email.trim().toLowerCase())
-    .filter(Boolean);
-}
-
 export async function POST(request: NextRequest) {
+  if (
+    request.headers.get('origin') &&
+    request.headers.get('origin') !== new URL(request.url).origin
+  )
+    return NextResponse.json({ message: 'Invalid origin' }, { status: 403 });
   try {
     const { idToken } = await request.json();
 
@@ -31,26 +25,27 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: 'Firebase user email is required' }, { status: 400 });
     }
 
-    const allowedAdminEmails = getAllowedAdminEmails();
-    if (allowedAdminEmails.length === 0) {
-      return NextResponse.json({ message: 'FIREBASE_ADMIN_EMAILS is not configured' }, { status: 500 });
-    }
-
-    if (!allowedAdminEmails.includes(email)) {
-      return NextResponse.json({ message: 'This Firebase user is not allowed to access admin' }, { status: 403 });
-    }
-
-    const role = 'admin';
-    const { token, expiresAt } = await createSessionToken(decodedToken.uid, email, role);
+    const exchange = await createSessionToken(decodedToken.uid, email, 'store_owner');
+    const backend = await fetch(
+      `${process.env.BACKEND_API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1'}/users/merchant/session`,
+      {
+        method: 'POST',
+        headers: { cookie: `${ADMIN_SESSION_COOKIE}=${exchange.token}` },
+        cache: 'no-store',
+      }
+    );
+    const payload = await backend.json();
+    if (!backend.ok)
+      return NextResponse.json(
+        { message: payload.message || 'Merchant authentication failed' },
+        { status: backend.status }
+      );
+    const user = payload.data.user;
+    const { token, expiresAt } = await createSessionToken(user.id, user.email, user.role);
     const response = NextResponse.json({
       success: true,
       data: {
-        user: {
-          id: decodedToken.uid,
-          email,
-          name: decodedToken.name || email.split('@')[0],
-          role,
-        },
+        user,
       },
     });
     response.cookies.set(ADMIN_SESSION_COOKIE, token, getSessionCookieOptions(expiresAt));
@@ -58,7 +53,8 @@ export async function POST(request: NextRequest) {
     return response;
   } catch (error: any) {
     console.error('[Firebase Auth] Session exchange failed:', error);
-    const isConfigurationError = /project ID is not configured|session signing is not configured/i.test(error?.message || '');
+    const isConfigurationError =
+      /project ID is not configured|session signing is not configured/i.test(error?.message || '');
     return NextResponse.json(
       {
         message: isConfigurationError

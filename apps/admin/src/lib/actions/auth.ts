@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import axios from 'axios';
 import { createSession, deleteSession } from '@/lib/session';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
 
 export interface LoginResult {
   success: boolean;
@@ -26,6 +26,9 @@ export async function loginAction(email: string, password: string): Promise<Logi
     });
 
     const { token, user } = response.data.data;
+
+    if (!['admin', 'store_owner'].includes(user.role))
+      return { success: false, error: 'Create a merchant account to manage a store.' };
 
     // Create session with httpOnly cookie
     await createSession(user._id || user.id, user.email, user.role);
@@ -54,5 +57,34 @@ export async function loginAction(email: string, password: string): Promise<Logi
 export async function logoutAction() {
   await deleteSession();
   revalidatePath('/dashboard', 'layout');
-  redirect('/login');
+}
+
+export async function sendMerchantCode(email: string): Promise<{ error?: string }> {
+  try {
+    await axios.post(`${API_BASE_URL}/users/send-otp`, { email });
+    return {};
+  } catch (error: any) {
+    return { error: error.response?.data?.message || 'Unable to send a verification code.' };
+  }
+}
+export async function registerMerchant(input: {
+  name: string;
+  email: string;
+  password: string;
+  otp: string;
+}): Promise<LoginResult> {
+  try {
+    const { data } = await axios.post(`${API_BASE_URL}/users/merchant/register`, input);
+    const user = data.data.user;
+    await createSession(user._id, user.email, user.role);
+    return {
+      success: true,
+      user: { id: user._id, email: user.email, role: user.role, name: user.name },
+    };
+  } catch (error: any) {
+    return {
+      success: false,
+      error: error.response?.data?.message || 'Unable to create your account.',
+    };
+  }
 }

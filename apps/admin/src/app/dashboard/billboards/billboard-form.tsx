@@ -1,14 +1,22 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Button, Card, FormInput, FormTextarea, FormCheckbox, MediaUpload } from '@/components/index';
+import {
+  Button,
+  Card,
+  FormInput,
+  FormTextarea,
+  MediaUpload,
+} from '@/components/index';
+import { useSelectedStore } from '@/contexts/store-context';
+import { useCategories } from '@/hooks/useCategories';
 import type { Billboard, CreateBillboardInput, UpdateBillboardInput } from '@repo/types';
 
 const billboardSchema = z.object({
-  title: z.string().min(1, 'Title is required'),
+  title: z.string().min(1, 'Title is required').max(200, 'Keep the title under 200 characters'),
   subtitle: z.string().optional().default(''),
   imageUrl: z.string().min(1, 'Image URL is required'),
   ctaText: z.string().optional().default(''),
@@ -23,6 +31,11 @@ interface BillboardFormProps {
 }
 
 export function BillboardForm({ billboard, onSubmit, isLoading = false }: BillboardFormProps) {
+  const { selectedStoreId } = useSelectedStore();
+  const { data: categories } = useCategories(selectedStoreId || '');
+  const [placements, setPlacements] = useState(
+    billboard?.placements || { home: false, catalog: false, categoryIds: [] as string[] }
+  );
   const {
     register,
     handleSubmit,
@@ -49,25 +62,19 @@ export function BillboardForm({ billboard, onSubmit, isLoading = false }: Billbo
   const imageUrl = watch('imageUrl');
 
   const handleFormSubmit = async (data: any) => {
-    // Remove empty optional fields
-    const cleanedData = {
-      ...data,
-      subtitle: data.subtitle || undefined,
-      ctaText: data.ctaText || undefined,
-      ctaLink: data.ctaLink || undefined,
-    };
-    await onSubmit(cleanedData);
+    // Empty strings intentionally clear previously saved copy and buttons.
+    await onSubmit({ ...data, placements });
   };
 
   return (
     <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-6">
       <Card className="p-6 space-y-6">
         <div>
-          <h3 className="text-lg font-semibold mb-4">Basic Information</h3>
+          <h3 className="text-lg font-semibold mb-4">Banner content</h3>
           <div className="space-y-4">
-            <FormInput
+            <FormTextarea
               label="Title"
-              placeholder="Summer Collection 2024"
+              placeholder="A welcome from your store"
               required
               error={errors.title?.message as string | undefined}
               {...register('title')}
@@ -81,16 +88,16 @@ export function BillboardForm({ billboard, onSubmit, isLoading = false }: Billbo
             />
 
             <FormInput
-              label="CTA Text (Optional)"
+              label="Button label (optional)"
               placeholder="Shop Now"
               error={errors.ctaText?.message as string | undefined}
               {...register('ctaText')}
             />
 
             <FormInput
-              label="CTA Link (Optional)"
+              label="Button link (optional)"
               placeholder="/men or /running-shoes"
-              helperText="The store slug will be added automatically. Example: /men becomes /{store-slug}/men"
+              helperText="Use /products, a full store page path, or an https:// link. Store paths are added automatically."
               error={errors.ctaLink?.message as string | undefined}
               {...register('ctaLink')}
             />
@@ -99,15 +106,18 @@ export function BillboardForm({ billboard, onSubmit, isLoading = false }: Billbo
       </Card>
 
       <Card className="p-6">
-        <h3 className="text-lg font-semibold mb-4">Billboard Image</h3>
+        <h3 className="text-lg font-semibold mb-4">Banner image</h3>
         <div className="space-y-4">
           <div className="space-y-2">
-            <label className="text-sm font-medium">Upload Image <span className="text-red-500">*</span></label>
+            <label className="text-sm font-medium">
+              Upload Image <span className="text-red-500">*</span>
+            </label>
             <MediaUpload
               onMediaUploaded={(url) => setValue('imageUrl', url)}
               accept="image/*"
               maxSize={50}
             />
+            <FormInput label="Image URL" placeholder="https://…" {...register('imageUrl')} />
             {imageUrl && (
               <div className="mt-4">
                 <p className="text-sm font-medium mb-2">Preview</p>
@@ -138,20 +148,61 @@ export function BillboardForm({ billboard, onSubmit, isLoading = false }: Billbo
             name="isActive"
             control={control}
             render={({ field }) => (
-              <FormCheckbox
-                label="Active"
-                checked={field.value}
-                onCheckedChange={field.onChange}
-              />
+              <label className="flex items-center gap-3 text-sm">
+                <input type="checkbox" checked={field.value} onChange={field.onChange} />
+                Show this banner on assigned pages
+              </label>
             )}
           />
         </div>
       </Card>
 
+      <Card className="p-6 space-y-4">
+        <h3 className="text-lg font-semibold">Where should this banner appear?</h3>
+        <p className="text-sm text-muted-foreground">
+          Choose pages to connect this banner now. Use the storefront editor to arrange sections or
+          hide a placement. Leaving everything unchecked keeps it in the library.
+        </p>
+        <div className="merchant-placement-options">
+          <label>
+            <input
+              type="checkbox"
+              checked={placements.home}
+              onChange={(event) => setPlacements({ ...placements, home: event.target.checked })}
+            />
+            Homepage
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={placements.catalog}
+              onChange={(event) => setPlacements({ ...placements, catalog: event.target.checked })}
+            />
+            All products page
+          </label>
+          {categories?.data?.map((category: { _id: string; name: string }) => (
+            <label key={category._id}>
+              <input
+                type="checkbox"
+                checked={placements.categoryIds.includes(category._id)}
+                onChange={(event) =>
+                  setPlacements({
+                    ...placements,
+                    categoryIds: event.target.checked
+                      ? [...placements.categoryIds, category._id]
+                      : placements.categoryIds.filter((id) => id !== category._id),
+                  })
+                }
+              />
+              Category · {category.name}
+            </label>
+          ))}
+        </div>
+      </Card>
       <div className="flex gap-2 justify-end pt-4">
         <Button type="submit" disabled={isLoading}>
           {isLoading && <span className="animate-spin mr-2">⏳</span>}
-          {billboard ? 'Update Billboard' : 'Create Billboard'}
+          {billboard ? 'Save banner' : 'Create banner'}
         </Button>
       </div>
     </form>

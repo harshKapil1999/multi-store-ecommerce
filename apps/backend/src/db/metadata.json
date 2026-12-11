@@ -113,6 +113,9 @@
       "updatedAt": {
         "type": "timestamp",
         "required": false
+      },
+      "pageSections": {
+        "type": "jsonb"
       }
     }
   },
@@ -555,6 +558,13 @@
       "updatedAt": {
         "type": "timestamp",
         "required": false
+      },
+      "platformSuspended": {
+        "type": "boolean",
+        "default": false
+      },
+      "catalogSections": {
+        "type": "jsonb"
       }
     }
   },

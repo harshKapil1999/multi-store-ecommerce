@@ -1,166 +1,143 @@
 'use client';
-
+import Link from 'next/link';
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Plus, Image as ImageIcon, Pencil, Trash2, ExternalLink, Eye, EyeOff } from 'lucide-react';
 import { useSelectedStore } from '@/contexts/store-context';
-import {
-  useBillboards,
-  useDeleteBillboard,
-  useReorderBillboards,
-} from '@/hooks/useBillboards';
-import {
-  DataTable,
-  Button,
-  Card,
-} from '@/components/index';
-import type { ColumnDef } from '@tanstack/react-table';
+import { useBillboards, useDeleteBillboard } from '@/hooks/useBillboards';
+import { useCategories } from '@/hooks/useCategories';
 import type { Billboard } from '@repo/types';
-import { Plus, Edit, Trash2, GripVertical, ExternalLink } from 'lucide-react';
-
-export function BillboardsPage() {
-  const router = useRouter();
-  const { selectedStoreId } = useSelectedStore();
-  const [selectedBillboard, setSelectedBillboard] = useState<Billboard | null>(null);
-
-  const { data, isLoading } = useBillboards(selectedStoreId || '');
-  const deleteMutation = useDeleteBillboard(selectedStoreId || '', selectedBillboard?._id || '');
-
-  const billboards = (data?.data || []) as Billboard[];
-
-  const columns: ColumnDef<Billboard>[] = [
-    {
-      id: 'dragHandle',
-      header: '',
-      size: 40,
-      cell: ({ row }) => <GripVertical className="h-4 w-4 text-muted-foreground cursor-grab" />,
-    },
-    {
-      accessorKey: 'title',
-      header: 'Title',
-      cell: ({ row }) => (
-        <div>
-          <p className="font-medium">{row.original.title}</p>
-          {row.original.subtitle && (
-            <p className="text-sm text-muted-foreground">{row.original.subtitle}</p>
-          )}
-        </div>
-      ),
-    },
-    {
-      accessorKey: 'imageUrl',
-      header: 'Image',
-      cell: ({ row }) => (
-        <div className="relative h-12 w-12 rounded overflow-hidden bg-muted">
-          {row.original.imageUrl && (
-            <img
-              src={row.original.imageUrl}
-              alt={row.original.title}
-              className="h-full w-full object-cover"
-            />
-          )}
-        </div>
-      ),
-    },
-    {
-      accessorKey: 'order',
-      header: 'Order',
-      cell: ({ row }) => <span>{row.original.order}</span>,
-    },
-    {
-      accessorKey: 'isActive',
-      header: 'Status',
-      cell: ({ row }) => (
-        <span
-          className={`inline-flex px-2 py-1 rounded-full text-xs font-medium ${
-            row.original.isActive
-              ? 'bg-green-100 text-green-800'
-              : 'bg-gray-100 text-gray-800'
-          }`}
-        >
-          {row.original.isActive ? 'Active' : 'Inactive'}
-        </span>
-      ),
-    },
-    {
-      id: 'actions',
-      header: 'Actions',
-      cell: ({ row }) => (
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              // Open the store homepage where billboards are displayed
-              const storeUrl = `${window.location.origin}/stores/${selectedStoreId}`;
-              window.open(storeUrl, '_blank', 'noopener,noreferrer');
-            }}
-            title="View on storefront"
-          >
-            <ExternalLink className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setSelectedBillboard(row.original);
-              router.push(`/dashboard/billboards/${row.original._id}/edit`);
-            }}
-          >
-            <Edit className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setSelectedBillboard(row.original);
-              if (
-                window.confirm(
-                  `Are you sure you want to delete "${row.original.title}"?`
-                )
-              ) {
-                deleteMutation.mutate();
-              }
-            }}
-            disabled={deleteMutation.isPending}
-            className="text-destructive hover:text-destructive"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        </div>
-      ),
-    },
-  ];
-
-  if (!selectedStoreId) {
-    return (
-      <Card className="p-12 text-center">
-        <p className="text-muted-foreground">Please select a store first</p>
-      </Card>
-    );
-  }
-
+export default function Banners() {
+  const { store, selectedStoreId } = useSelectedStore();
+  const { data, isLoading, error } = useBillboards(selectedStoreId || '', 1, 100);
+  const { data: categories } = useCategories(selectedStoreId || '');
+  const remove = useDeleteBillboard(selectedStoreId || '', '');
+  const [search, setSearch] = useState('');
+  const banners: Billboard[] = (data?.data || []).filter((banner: Billboard) =>
+    banner.title.toLowerCase().includes(search.toLowerCase())
+  );
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <div>
+      <div className="merchant-page-heading">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Billboards</h1>
-          <p className="text-muted-foreground">Manage promotional banners</p>
+          <span className="merchant-eyebrow">YOUR IMAGES, CONNECTED TO YOUR STORE</span>
+          <h1>Banners.</h1>
+          <p>Create once. Choose where it appears. Update every connected page from here.</p>
         </div>
-        <Button onClick={() => router.push('/dashboard/billboards/new')}>
-          <Plus className="mr-2 h-4 w-4" />
-          New Billboard
-        </Button>
+        <Link className="merchant-primary" href="/dashboard/billboards/new">
+          <Plus size={17} />
+          Create a banner
+        </Link>
       </div>
-
-      <Card className="p-6">
-        <DataTable<Billboard>
-          columns={columns}
-          data={billboards}
-          isLoading={isLoading}
+      <div className="merchant-panel merchant-banner-explainer">
+        <ImageIcon size={22} />
+        <div>
+          <strong>Every banner has a place.</strong>
+          <p>
+            The labels below show where a banner is connected. Visibility also follows the section’s
+            show/hide setting in the storefront editor. Product photos are managed in Products;
+            collection tiles in Collections.
+          </p>
+        </div>
+        <Link href="/dashboard/storefront">Arrange page sections →</Link>
+      </div>
+      <label className="merchant-banner-search">
+        Find a banner
+        <input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search your banner library"
         />
-      </Card>
+      </label>
+      {isLoading ? (
+        <div className="merchant-empty">Loading banners…</div>
+      ) : error ? (
+        <p role="alert" className="merchant-error">
+          Couldn’t load banners. Refresh to try again.
+        </p>
+      ) : !banners.length ? (
+        <div className="merchant-panel merchant-empty">
+          <ImageIcon size={32} />
+          <h2>Your banner library starts here.</h2>
+          <p>Create a banner and choose the homepage, all products, or a category page.</p>
+          <Link href="/dashboard/billboards/new">Create your first banner →</Link>
+        </div>
+      ) : (
+        <div className="merchant-banner-library">
+          {banners.map((banner) => {
+            const places = [
+              ...(banner.placements?.home
+                ? [{ id: 'home', label: 'Homepage', path: `/${store?.slug}` }]
+                : []),
+              ...(banner.placements?.catalog
+                ? [{ id: 'catalog', label: 'All products', path: `/${store?.slug}/products` }]
+                : []),
+              ...(banner.placements?.categoryIds || []).map((id) => {
+                const category = categories?.data?.find((item: { _id: string }) => item._id === id);
+                return {
+                  id,
+                  label: category?.name || 'Category',
+                  path: `/${store?.slug}/category/${category?.slug}`,
+                };
+              }),
+            ];
+            return (
+              <article className="merchant-panel merchant-library-card" key={banner._id}>
+                <img src={banner.imageUrl} alt={banner.title} />
+                <div className="merchant-library-copy">
+                  <span className={`merchant-banner-status ${banner.isActive ? '' : 'is-hidden'}`}>
+                    {banner.isActive ? <Eye size={13} /> : <EyeOff size={13} />}{' '}
+                    {banner.isActive ? 'Enabled' : 'Hidden everywhere'}
+                  </span>
+                  <h2>{banner.title}</h2>
+                  {banner.subtitle && <p>{banner.subtitle}</p>}
+                  <div className="merchant-placement-chips">
+                    {places.length ? (
+                      places.map((place) => (
+                        <Link key={place.id} href={`/dashboard/storefront?page=${place.id}`}>
+                          {place.label} ↗
+                        </Link>
+                      ))
+                    ) : (
+                      <span>Library only · not assigned to a page</span>
+                    )}
+                  </div>
+                  <div className="merchant-library-actions">
+                    <Link href={`/dashboard/billboards/${banner._id}/edit`}>
+                      <Pencil size={14} />
+                      Edit banner & placements
+                    </Link>
+                    {places.length > 0 && (
+                      <a
+                        aria-label={`Preview ${banner.title}`}
+                        href={`${process.env.NEXT_PUBLIC_FRONTEND_URL || 'http://localhost:3000'}${places[0].path}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <ExternalLink size={15} />
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`Delete ${banner.title}`}
+                      disabled={remove.isPending}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            'Delete this banner? Its connected placements will stop displaying the image.'
+                          )
+                        )
+                          remove.mutate(banner._id);
+                      }}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
-
-export default BillboardsPage;

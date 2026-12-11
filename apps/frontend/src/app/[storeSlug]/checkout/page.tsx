@@ -1,4 +1,4 @@
-"use client";
+'use client';
 
 import { useEffect, useState } from 'react';
 import { useCart } from '@/lib/cart-store';
@@ -50,9 +50,14 @@ export default function CheckoutPage() {
     state: user?.addresses?.[0]?.state || '',
   });
 
-  useEffect(() => { if (user?.email) setFormData(current => ({ ...current, email: user.email })); }, [user?.email]);
+  useEffect(() => {
+    if (user?.email) setFormData((current) => ({ ...current, email: user.email }));
+  }, [user?.email]);
 
-  const [paymentMethod, setPaymentMethod] = useState<'razorpay' | 'cod'>('razorpay');
+  const chaiOnlineEnabled = store?.commerce?.onlinePaymentsEnabled !== false;
+  const [paymentMethod, setPaymentMethod] = useState<'razorpay' | 'cod'>(
+    !chaiOnlineEnabled ? 'cod' : 'razorpay'
+  );
 
   const applySavedAddress = (address: UserAddress) => {
     setSelectedAddressId(address._id || '');
@@ -74,7 +79,8 @@ export default function CheckoutPage() {
 
     let isCurrent = true;
 
-    api.get<UserAddress[]>('/users/addresses')
+    api
+      .get<UserAddress[]>('/users/addresses')
       .then((addresses) => {
         if (!isCurrent) return;
 
@@ -109,26 +115,36 @@ export default function CheckoutPage() {
     return `/${storeSlug}/order-success?${params.toString()}`;
   };
 
-  const loadRazorpayCheckout = () => new Promise<void>((resolve, reject) => {
-    if (window.Razorpay) {
-      resolve();
-      return;
-    }
+  const loadRazorpayCheckout = () =>
+    new Promise<void>((resolve, reject) => {
+      if (window.Razorpay) {
+        resolve();
+        return;
+      }
 
-    const existingScript = document.querySelector<HTMLScriptElement>('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
-    if (existingScript) {
-      existingScript.addEventListener('load', () => resolve(), { once: true });
-      existingScript.addEventListener('error', () => reject(new Error('Unable to load Razorpay checkout')), { once: true });
-      return;
-    }
+      const existingScript = document.querySelector<HTMLScriptElement>(
+        'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+      );
+      if (existingScript) {
+        existingScript.addEventListener('load', () => resolve(), { once: true });
+        existingScript.addEventListener(
+          'error',
+          () => reject(new Error('Unable to load Razorpay checkout')),
+          { once: true }
+        );
+        return;
+      }
 
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.async = true;
-    script.onload = () => resolve();
-    script.onerror = () => { script.remove(); reject(new Error('Unable to load Razorpay checkout. Please retry.')); };
-    document.body.appendChild(script);
-  });
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.async = true;
+      script.onload = () => resolve();
+      script.onerror = () => {
+        script.remove();
+        reject(new Error('Unable to load Razorpay checkout. Please retry.'));
+      };
+      document.body.appendChild(script);
+    });
 
   if (!store) {
     return (
@@ -136,7 +152,7 @@ export default function CheckoutPage() {
         <h1 className="text-2xl font-bold mb-4">Store not found</h1>
         <p className="text-gray-500 mb-4">Unable to load the store. Please try again.</p>
         <Link href="/">
-           <Button>Go to Home</Button>
+          <Button>Go to Home</Button>
         </Link>
       </div>
     );
@@ -147,7 +163,7 @@ export default function CheckoutPage() {
       <div className="min-h-screen flex flex-col items-center justify-center p-4">
         <h1 className="text-2xl font-bold mb-4">Your bag is empty</h1>
         <Link href={`/${store.slug}`}>
-           <Button>Continue Shopping</Button>
+          <Button>Continue Shopping</Button>
         </Link>
       </div>
     );
@@ -155,7 +171,18 @@ export default function CheckoutPage() {
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
-    if (['firstName', 'lastName', 'phone', 'address', 'address2', 'city', 'pincode', 'state'].includes(e.target.name)) {
+    if (
+      [
+        'firstName',
+        'lastName',
+        'phone',
+        'address',
+        'address2',
+        'city',
+        'pincode',
+        'state',
+      ].includes(e.target.name)
+    ) {
       setSelectedAddressId('');
     }
   };
@@ -189,11 +216,14 @@ export default function CheckoutPage() {
     setLoading(true);
     try {
       const verifiedUser = useAuth.getState().user;
-      if (!verifiedUser) { setShowOtpModal(true); return; }
+      if (!verifiedUser) {
+        setShowOtpModal(true);
+        return;
+      }
       // 1. Create order in backend
       const orderPayload = {
         storeId: store._id,
-        items: storeItems.map(item => ({
+        items: storeItems.map((item) => ({
           productId: item.productId,
           variantId: item.variantId,
           quantity: item.quantity,
@@ -230,11 +260,27 @@ export default function CheckoutPage() {
 
       const fingerprint = JSON.stringify(orderPayload);
       const storageKey = `checkout:${store._id}:${verifiedUser._id}`;
-      let previous: { fingerprint: string; checkoutKey: string; order?: PendingOnlineOrder } | null = null;
-      try { previous = JSON.parse(sessionStorage.getItem(storageKey) || 'null'); } catch { /* Start a fresh checkout. */ }
-      const checkout = previous?.fingerprint === fingerprint ? previous : { fingerprint, checkoutKey: crypto.randomUUID() };
+      let previous: {
+        fingerprint: string;
+        checkoutKey: string;
+        order?: PendingOnlineOrder;
+      } | null = null;
+      try {
+        previous = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
+      } catch {
+        /* Start a fresh checkout. */
+      }
+      const checkout =
+        previous?.fingerprint === fingerprint
+          ? previous
+          : { fingerprint, checkoutKey: crypto.randomUUID() };
       sessionStorage.setItem(storageKey, JSON.stringify(checkout));
-      const order = checkout.order || await api.post<PendingOnlineOrder>('/orders', { ...orderPayload, checkoutKey: checkout.checkoutKey });
+      const order =
+        checkout.order ||
+        (await api.post<PendingOnlineOrder>('/orders', {
+          ...orderPayload,
+          checkoutKey: checkout.checkoutKey,
+        }));
       sessionStorage.setItem(storageKey, JSON.stringify({ ...checkout, order }));
       await persistCheckoutAddress();
 
@@ -256,7 +302,7 @@ export default function CheckoutPage() {
         notes: {
           customer_email: formData.email,
           customer_phone: formData.phone,
-        }
+        },
       });
 
       if (!razorpayData.keyId || !razorpayData.razorpayOrderId) {
@@ -286,7 +332,13 @@ export default function CheckoutPage() {
               if (verifyResult) {
                 sessionStorage.removeItem(storageKey);
                 clearCart(store._id);
-                router.replace(buildOrderSuccessUrl(store.slug, verifyResult.orderId || order._id, verifyResult.transactionId || razorpayData.transactionId));
+                router.replace(
+                  buildOrderSuccessUrl(
+                    store.slug,
+                    verifyResult.orderId || order._id,
+                    verifyResult.transactionId || razorpayData.transactionId
+                  )
+                );
                 resolve();
               } else {
                 reject(new Error('Payment verification failed. Please contact support.'));
@@ -298,8 +350,12 @@ export default function CheckoutPage() {
               console.error('Payment verification follow-up failed:', error);
               sessionStorage.removeItem(storageKey);
               clearCart(store._id);
-              toast.message('Your payment confirmation is still being checked. View your order for its latest status.');
-              router.replace(buildOrderSuccessUrl(store.slug, order._id, razorpayData.transactionId));
+              toast.message(
+                'Your payment confirmation is still being checked. View your order for its latest status.'
+              );
+              router.replace(
+                buildOrderSuccessUrl(store.slug, order._id, razorpayData.transactionId)
+              );
               resolve();
             }
           },
@@ -309,7 +365,7 @@ export default function CheckoutPage() {
             contact: formData.phone,
           },
           theme: {
-            color: "#000000",
+            color: '#000000',
           },
           modal: {
             ondismiss: () => {
@@ -320,11 +376,14 @@ export default function CheckoutPage() {
 
         const rzp = new window.Razorpay(options);
         rzp.on('payment.failed', (response: any) => {
-          reject(new Error(response?.error?.description || 'Payment failed. You can retry from checkout.'));
+          reject(
+            new Error(
+              response?.error?.description || 'Payment failed. You can retry from checkout.'
+            )
+          );
         });
         rzp.open();
       });
-
     } catch (error: any) {
       console.error('Checkout error:', error);
       toast.error(error.message || 'Something went wrong during checkout');
@@ -351,33 +410,41 @@ export default function CheckoutPage() {
         isOpen={showOtpModal}
         onClose={() => setShowOtpModal(false)}
         onSuccess={() => {
-           setFormData((current) => ({ ...current, email: useAuth.getState().user?.email || current.email }));
-           setShowOtpModal(false);
-           processOrder();
+          setFormData((current) => ({
+            ...current,
+            email: useAuth.getState().user?.email || current.email,
+          }));
+          setShowOtpModal(false);
+          processOrder();
         }}
         initialEmail={formData.email}
       />
       <div className="container mx-auto px-4 max-w-7xl">
         <header className="flex justify-between items-center mb-12 border-b border-gray-100 dark:border-white/10 pb-6">
           <Link href={`/${store.slug}`}>
-            <span className="text-2xl font-black italic tracking-tighter uppercase">{store.name}</span>
+            <span className="text-2xl font-black italic tracking-tighter uppercase">
+              {store.name}
+            </span>
           </Link>
           <div className="flex items-center gap-6">
             {!isAuthenticated ? (
-               <button
-                 onClick={() => setShowOtpModal(true)}
-                 className="text-sm font-bold flex items-center gap-2 hover:text-gray-500 transition-colors"
-               >
-                 <User size={18} />
-                 Verify Email
-               </button>
+              <button
+                onClick={() => setShowOtpModal(true)}
+                className="text-sm font-bold flex items-center gap-2 hover:text-gray-500 transition-colors"
+              >
+                <User size={18} />
+                Verify Email
+              </button>
             ) : (
-               <div className="text-sm font-bold flex items-center gap-2">
-                 <CheckCircle2 size={18} className="text-green-500" />
-                 Hi, {user?.name.split(' ')[0]}
-               </div>
+              <div className="text-sm font-bold flex items-center gap-2">
+                <CheckCircle2 size={18} className="text-green-500" />
+                Hi, {user?.name.split(' ')[0]}
+              </div>
             )}
-            <Link href={`/${store.slug}/bag`} className="flex items-center gap-2 text-sm text-gray-500 hover:text-black">
+            <Link
+              href={`/${store.slug}/bag`}
+              className="flex items-center gap-2 text-sm text-gray-500 hover:text-black"
+            >
               <ShoppingBag size={18} />
               <span>Back to Bag</span>
             </Link>
@@ -391,12 +458,14 @@ export default function CheckoutPage() {
               <div className="bg-gray-50 dark:bg-zinc-900 rounded-2xl p-6 border border-gray-100 dark:border-white/5 flex items-center justify-between">
                 <div>
                   <h3 className="font-bold mb-1">Faster Checkout</h3>
-                  <p className="text-sm text-gray-500">Verify your email to save your details and track orders.</p>
+                  <p className="text-sm text-gray-500">
+                    Verify your email to save your details and track orders.
+                  </p>
                 </div>
                 <Button
                   onClick={() => setShowOtpModal(true)}
                   variant="outline"
-                   className="rounded-full px-8"
+                  className="rounded-full px-8"
                 >
                   Verify Email
                 </Button>
@@ -425,22 +494,39 @@ export default function CheckoutPage() {
                     <select
                       value={selectedAddressId}
                       onChange={(event) => {
-                        const address = savedAddresses.find((item) => item._id === event.target.value);
+                        const address = savedAddresses.find(
+                          (item) => item._id === event.target.value
+                        );
                         if (address) applySavedAddress(address);
                       }}
                       className="w-full rounded-md border border-gray-300 bg-transparent p-4 dark:border-white/20 dark:bg-black dark:text-white"
                     >
                       {savedAddresses.map((address, index) => (
                         <option key={address._id || index} value={address._id || ''}>
-                          {address.isDefault ? 'Default: ' : ''}{address.address1}, {address.city} {address.postalCode}
+                          {address.isDefault ? 'Default: ' : ''}
+                          {address.address1}, {address.city} {address.postalCode}
                         </option>
                       ))}
                     </select>
                   </label>
                 )}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <input required name="firstName" placeholder="First Name" className="w-full p-4 border border-gray-300 dark:border-white/20 rounded-md bg-transparent dark:text-white" value={formData.firstName} onChange={handleInputChange} />
-                  <input required name="lastName" placeholder="Last Name" className="w-full p-4 border border-gray-300 dark:border-white/20 rounded-md bg-transparent dark:text-white" value={formData.lastName} onChange={handleInputChange} />
+                  <input
+                    required
+                    name="firstName"
+                    placeholder="First Name"
+                    className="w-full p-4 border border-gray-300 dark:border-white/20 rounded-md bg-transparent dark:text-white"
+                    value={formData.firstName}
+                    onChange={handleInputChange}
+                  />
+                  <input
+                    required
+                    name="lastName"
+                    placeholder="Last Name"
+                    className="w-full p-4 border border-gray-300 dark:border-white/20 rounded-md bg-transparent dark:text-white"
+                    value={formData.lastName}
+                    onChange={handleInputChange}
+                  />
                 </div>
                 <input
                   required
@@ -471,52 +557,153 @@ export default function CheckoutPage() {
                   </label>
                 )}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <input required name="city" placeholder="City" className="w-full p-4 border border-gray-300 dark:border-white/20 rounded-md bg-transparent dark:text-white" value={formData.city} onChange={handleInputChange} />
-                  <input required name="pincode" inputMode="numeric" pattern="[1-9][0-9]{5}" maxLength={6} aria-label="PIN code" placeholder="Pincode" className="w-full p-4 border border-gray-300 dark:border-white/20 rounded-md bg-transparent dark:text-white" value={formData.pincode} onChange={handleInputChange} />
+                  <input
+                    required
+                    name="city"
+                    placeholder="City"
+                    className="w-full p-4 border border-gray-300 dark:border-white/20 rounded-md bg-transparent dark:text-white"
+                    value={formData.city}
+                    onChange={handleInputChange}
+                  />
+                  <input
+                    required
+                    name="pincode"
+                    inputMode="numeric"
+                    pattern="[1-9][0-9]{5}"
+                    maxLength={6}
+                    aria-label="PIN code"
+                    placeholder="Pincode"
+                    className="w-full p-4 border border-gray-300 dark:border-white/20 rounded-md bg-transparent dark:text-white"
+                    value={formData.pincode}
+                    onChange={handleInputChange}
+                  />
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <input required name="state" placeholder="State" className="w-full p-4 border border-gray-300 dark:border-white/20 rounded-md bg-transparent dark:text-white" value={formData.state} onChange={handleInputChange} />
-                  <input name="country" value="India" disabled className="w-full p-4 border border-gray-300 dark:border-white/10 rounded-md bg-gray-50 dark:bg-white/5 dark:text-white/50" />
+                  <input
+                    required
+                    name="state"
+                    placeholder="State"
+                    className="w-full p-4 border border-gray-300 dark:border-white/20 rounded-md bg-transparent dark:text-white"
+                    value={formData.state}
+                    onChange={handleInputChange}
+                  />
+                  <input
+                    name="country"
+                    value="India"
+                    disabled
+                    className="w-full p-4 border border-gray-300 dark:border-white/10 rounded-md bg-gray-50 dark:bg-white/5 dark:text-white/50"
+                  />
                 </div>
 
-                <h2 className="text-2xl font-semibold mt-12 mb-8">What&apos;s your contact information?</h2>
+                <h2 className="text-2xl font-semibold mt-12 mb-8">
+                  What&apos;s your contact information?
+                </h2>
                 <div className="space-y-4">
-                  <input readOnly={isAuthenticated} aria-label="Email address" required type="email" name="email" placeholder="Email" className="w-full p-4 border border-gray-300 dark:border-white/20 rounded-md bg-transparent dark:text-white" value={formData.email} onChange={handleInputChange} />
-                  <input required name="phone" type="tel" pattern="(\+91[ -]?)?[6-9][0-9]{9}" aria-label="Mobile number" placeholder="Phone Number" className="w-full p-4 border border-gray-300 dark:border-white/20 rounded-md bg-transparent dark:text-white" value={formData.phone} onChange={handleInputChange} />
+                  <input
+                    readOnly={isAuthenticated}
+                    aria-label="Email address"
+                    required
+                    type="email"
+                    name="email"
+                    placeholder="Email"
+                    className="w-full p-4 border border-gray-300 dark:border-white/20 rounded-md bg-transparent dark:text-white"
+                    value={formData.email}
+                    onChange={handleInputChange}
+                  />
+                  <input
+                    required
+                    name="phone"
+                    type="tel"
+                    pattern="(\+91[ -]?)?[6-9][0-9]{9}"
+                    aria-label="Mobile number"
+                    placeholder="Phone Number"
+                    className="w-full p-4 border border-gray-300 dark:border-white/20 rounded-md bg-transparent dark:text-white"
+                    value={formData.phone}
+                    onChange={handleInputChange}
+                  />
                 </div>
 
                 <h2 className="text-2xl font-semibold mt-12 mb-8">Payment Method</h2>
                 <div className="space-y-4">
-                   <div
-                     role="radio" aria-checked={paymentMethod === 'razorpay'} tabIndex={0} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') setPaymentMethod('razorpay'); }}
-                     onClick={() => setPaymentMethod('razorpay')}
-                     className={`p-6 border-2 rounded-xl cursor-pointer transition-all flex items-center gap-4 ${paymentMethod === 'razorpay' ? 'border-black dark:border-white bg-black/5' : 'border-gray-200 dark:border-white/10'}`}
-                   >
-                     <CreditCard className="w-6 h-6" />
-                     <div className="flex-1">
+                  {chaiOnlineEnabled && (
+                    <div
+                      role="radio"
+                      aria-checked={paymentMethod === 'razorpay'}
+                      tabIndex={0}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ')
+                          setPaymentMethod('razorpay');
+                      }}
+                      onClick={() => setPaymentMethod('razorpay')}
+                      className={`p-6 border-2 rounded-xl cursor-pointer transition-all flex items-center gap-4 ${paymentMethod === 'razorpay' ? 'border-black dark:border-white bg-black/5' : 'border-gray-200 dark:border-white/10'}`}
+                    >
+                      <CreditCard className="w-6 h-6" />
+                      <div className="flex-1">
                         <span className="font-bold block">Online Payment</span>
-                        <span className="text-sm text-gray-500">Razorpay (Cards, UPI, Netbanking)</span>
-                     </div>
-                     {paymentMethod === 'razorpay' && <div className="w-4 h-4 bg-black dark:bg-white rounded-full" />}
-                   </div>
+                        <span className="text-sm text-gray-500">
+                          Razorpay (Cards, UPI, Netbanking)
+                        </span>
+                      </div>
+                      {paymentMethod === 'razorpay' && (
+                        <div className="w-4 h-4 bg-black dark:bg-white rounded-full" />
+                      )}
+                    </div>
+                  )}
+                  {!chaiOnlineEnabled && (
+                    <p className="text-sm text-gray-600">
+                      Online payments are coming soon. Pay when your order arrives with cash on
+                      delivery.
+                    </p>
+                  )}
 
-                   {settings.codEnabled && <div
-                     role="radio" aria-checked={paymentMethod === 'cod'} tabIndex={0} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') setPaymentMethod('cod'); }}
-                     onClick={() => setPaymentMethod('cod')}
-                     className={`p-6 border-2 rounded-xl cursor-pointer transition-all flex items-center gap-4 ${paymentMethod === 'cod' ? 'border-black dark:border-white bg-black/5' : 'border-gray-200 dark:border-white/10'}`}
-                   >
-                     <ShoppingBag className="w-6 h-6" />
-                     <div className="flex-1">
+                  {settings.codEnabled && (
+                    <div
+                      role="radio"
+                      aria-checked={paymentMethod === 'cod'}
+                      tabIndex={0}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') setPaymentMethod('cod');
+                      }}
+                      onClick={() => setPaymentMethod('cod')}
+                      className={`p-6 border-2 rounded-xl cursor-pointer transition-all flex items-center gap-4 ${paymentMethod === 'cod' ? 'border-black dark:border-white bg-black/5' : 'border-gray-200 dark:border-white/10'}`}
+                    >
+                      <ShoppingBag className="w-6 h-6" />
+                      <div className="flex-1">
                         <span className="font-bold block">Cash on Delivery</span>
-                        <span className="text-sm text-gray-500">Pay when you receive your order</span>
-                     </div>
-                     {paymentMethod === 'cod' && <div className="w-4 h-4 bg-black dark:bg-white rounded-full" />}
-                   </div>}
+                        <span className="text-sm text-gray-500">
+                          Pay when you receive your order
+                        </span>
+                      </div>
+                      {paymentMethod === 'cod' && (
+                        <div className="w-4 h-4 bg-black dark:bg-white rounded-full" />
+                      )}
+                    </div>
+                  )}
                 </div>
 
-                <p className="pt-4 text-xs leading-6 text-gray-500">By placing your order, you agree to Crabtile&apos;s <Link className="underline" href={`/${store.slug}/terms-and-conditions`}>terms</Link> and acknowledge the <Link className="underline" href={`/${store.slug}/privacy-policy`}>privacy policy</Link>. Read our <Link className="underline" href={`/${store.slug}/returns-refunds`}>return policy</Link>.</p>
-                <Button disabled={loading} type="submit" className="w-full py-8 mt-12 rounded-full text-lg font-bold">
-                  {loading ? 'Processing...' : `${paymentMethod === 'cod' ? 'Place order' : 'Continue to payment'} · ₹${total.toLocaleString('en-IN')}`}
+                <p className="pt-4 text-xs leading-6 text-gray-500">
+                  By placing your order, you agree to {store.name}&apos;s{' '}
+                  <Link className="underline" href={`/${store.slug}/terms-and-conditions`}>
+                    terms
+                  </Link>{' '}
+                  and acknowledge the{' '}
+                  <Link className="underline" href={`/${store.slug}/privacy-policy`}>
+                    privacy policy
+                  </Link>
+                  . Read our{' '}
+                  <Link className="underline" href={`/${store.slug}/returns-refunds`}>
+                    return policy
+                  </Link>
+                  .
+                </p>
+                <Button
+                  disabled={loading}
+                  type="submit"
+                  className="w-full py-8 mt-12 rounded-full text-lg font-bold"
+                >
+                  {loading
+                    ? 'Processing...'
+                    : `${paymentMethod === 'cod' ? 'Place order' : 'Continue to payment'} · ₹${total.toLocaleString('en-IN')}`}
                 </Button>
               </form>
             </section>
@@ -534,7 +721,7 @@ export default function CheckoutPage() {
                 </div>
                 <div className="flex justify-between text-sm text-gray-500">
                   <span>Delivery/Shipping</span>
-                  <span>{delivery === 0 ? "Free" : `₹ ${delivery.toLocaleString('en-IN')}`}</span>
+                  <span>{delivery === 0 ? 'Free' : `₹ ${delivery.toLocaleString('en-IN')}`}</span>
                 </div>
                 <div className="flex justify-between text font-bold pt-4">
                   <span>Total</span>
@@ -544,18 +731,37 @@ export default function CheckoutPage() {
 
               <div className="space-y-4">
                 <h3 className="font-bold">Delivery estimate</h3>
-                <p className="text-sm text-gray-500">Dispatch within {settings.processingDays} business days. Estimated delivery {settings.deliveryMinDays}–{settings.deliveryMaxDays} business days after dispatch, depending on your PIN code.</p>
+                <p className="text-sm text-gray-500">
+                  Dispatch within {settings.processingDays} business days. Estimated delivery{' '}
+                  {settings.deliveryMinDays}–{settings.deliveryMaxDays} business days after
+                  dispatch, depending on your PIN code.
+                </p>
                 <div className="space-y-4 max-h-[400px] overflow-y-auto">
                   {storeItems.map((item) => (
                     <div key={`${item.productId}-${item.variantId}`} className="flex gap-4">
-                      <img src={item.variant?.images?.[item.variant?.featuredImageIndex || 0] || item.product?.featuredImage} alt={item.product?.name} className="w-20 h-20 object-cover" />
+                      <img
+                        src={
+                          item.variant?.images?.[item.variant?.featuredImageIndex || 0] ||
+                          item.product?.featuredImage
+                        }
+                        alt={item.product?.name}
+                        className="w-20 h-20 object-cover"
+                      />
                       <div className="text-xs space-y-1">
                         <p className="font-bold uppercase">{item.product?.name}</p>
                         <p className="text-gray-500">Qty {item.quantity}</p>
-                        {item.selectedAttributes && Object.entries(item.selectedAttributes).map(([k,v]) => (
-                           <p key={k} className="text-gray-500 uppercase">{k} {v}</p>
-                        ))}
-                        <p className="text-gray-500">₹ {(item.variant?.price || item.product?.sellingPrice || 0).toLocaleString('en-IN')}</p>
+                        {item.selectedAttributes &&
+                          Object.entries(item.selectedAttributes).map(([k, v]) => (
+                            <p key={k} className="text-gray-500 uppercase">
+                              {k} {v}
+                            </p>
+                          ))}
+                        <p className="text-gray-500">
+                          ₹{' '}
+                          {(item.variant?.price || item.product?.sellingPrice || 0).toLocaleString(
+                            'en-IN'
+                          )}
+                        </p>
                       </div>
                     </div>
                   ))}
@@ -564,7 +770,13 @@ export default function CheckoutPage() {
 
               <div className="pt-8 border-t border-gray-100 dark:border-white/10 flex items-center gap-2 text-xs text-gray-400">
                 <Lock size={14} />
-                <p>Online payments are completed in Razorpay&apos;s secure checkout.</p>
+                <p>
+                  {chaiOnlineEnabled ? (
+                    <>Online payments are completed in Razorpay&apos;s secure checkout.</>
+                  ) : (
+                    'Pay on delivery when your order arrives.'
+                  )}
+                </p>
               </div>
             </div>
           </div>

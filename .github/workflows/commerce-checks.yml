@@ -23,6 +23,7 @@ jobs:
         ports: ['6379:6379']
     env:
       TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/commerce_test
+      TEST_PLATFORM_DATABASE_URL: postgresql://postgres:test@localhost:5432/platform_test
       TEST_REDIS_URL: redis://localhost:6379
     steps:
       - uses: actions/checkout@v4
@@ -36,5 +37,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm build
+      - run: PGPASSWORD=test psql -h localhost -U postgres -d commerce_test -c 'CREATE DATABASE platform_test'
       - run: pnpm --filter @repo/backend test
       - run: pnpm audit --prod --audit-level=high

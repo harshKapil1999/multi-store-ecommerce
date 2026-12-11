@@ -27,15 +27,24 @@ export interface Store {
   footer?: FooterConfig;
   topBar?: TopBarConfig;
   isActive: boolean;
+  platformSuspended?: boolean;
   createdAt: Date;
   updatedAt: Date;
   homeBillboards?: Billboard[]; // Populated
   homeSections?: HomeSectionConfig[];
+  catalogSections?: HomeSectionConfig[];
   commerce?: CommerceSettings;
   seo?: { title?: string; description?: string; image?: string };
 }
 
 export type HomeSectionType =
+  | 'banner'
+  | 'page_heading'
+  | 'catalog'
+  | 'hero'
+  | 'values'
+  | 'story'
+  | 'steps'
   | 'featured_categories'
   | 'category_collection'
   | 'spotlight'
@@ -51,23 +60,180 @@ export interface HomeSectionConfig {
   isVisible: boolean;
   order: number;
   categoryIds?: string[];
+  billboardIds?: string[];
+  showFilters?: boolean;
+  showSorting?: boolean;
+  showProductCount?: boolean;
   productIds?: string[];
   limit?: number;
   layout?: 'grid' | 'carousel';
   buttonLabel?: string;
   consentText?: string;
+  eyebrow?: string;
+  imageUrl?: string;
+  imageAlt?: string;
+  content?: string;
+  ctaLink?: string;
+  imageCaption?: string;
+  items?: { title: string; text?: string }[];
 }
 
 export const DEFAULT_HOME_SECTIONS: HomeSectionConfig[] = [
-  { id: 'featured-categories', type: 'featured_categories', title: 'Shop by category', isVisible: true, order: 0, categoryIds: [], limit: 4, layout: 'grid' },
-  { id: 'shop-by-collection', type: 'category_collection', title: 'Shop by Collection', isVisible: false, order: 1, categoryIds: [], limit: 6, layout: 'carousel' },
-  { id: 'spotlight', type: 'spotlight', title: 'Spotlight', isVisible: false, order: 2, productIds: [], limit: 8, layout: 'carousel' },
-  { id: 'featured-products', type: 'featured_products', title: 'Featured products', isVisible: true, order: 3, productIds: [], limit: 8, layout: 'grid' },
-  { id: 'editorial-spotlight', type: 'editorial_spotlight', title: 'Spotlight', subtitle: 'Discover standout products selected for this store.', isVisible: false, order: 4, productIds: [], limit: 16, layout: 'grid' },
-  { id: 'newsletter', type: 'newsletter', title: 'Join our community', subtitle: 'Sign up for product releases, store news, and member updates.', isVisible: false, order: 5, buttonLabel: 'Join now', consentText: 'You can unsubscribe at any time.' },
+  {
+    id: 'featured-categories',
+    type: 'featured_categories',
+    title: 'Shop by category',
+    isVisible: true,
+    order: 0,
+    categoryIds: [],
+    limit: 4,
+    layout: 'grid',
+  },
+  {
+    id: 'shop-by-collection',
+    type: 'category_collection',
+    title: 'Shop by Collection',
+    isVisible: false,
+    order: 1,
+    categoryIds: [],
+    limit: 6,
+    layout: 'carousel',
+  },
+  {
+    id: 'spotlight',
+    type: 'spotlight',
+    title: 'Spotlight',
+    isVisible: false,
+    order: 2,
+    productIds: [],
+    limit: 8,
+    layout: 'carousel',
+  },
+  {
+    id: 'featured-products',
+    type: 'featured_products',
+    title: 'Featured products',
+    isVisible: true,
+    order: 3,
+    productIds: [],
+    limit: 8,
+    layout: 'grid',
+  },
+  {
+    id: 'editorial-spotlight',
+    type: 'editorial_spotlight',
+    title: 'Spotlight',
+    subtitle: 'Discover standout products selected for this store.',
+    isVisible: false,
+    order: 4,
+    productIds: [],
+    limit: 16,
+    layout: 'grid',
+  },
+  {
+    id: 'newsletter',
+    type: 'newsletter',
+    title: 'Join our community',
+    subtitle: 'Sign up for product releases, store news, and member updates.',
+    isVisible: false,
+    order: 5,
+    buttonLabel: 'Join now',
+    consentText: 'You can unsubscribe at any time.',
+  },
+];
+
+// Initial Palampur design content is persisted by the migration. Rendering uses
+// the store record, so every merchant edit is reflected on the storefront.
+export const PALAMPUR_HOME_SECTIONS: HomeSectionConfig[] = [
+  {
+    id: 'hero',
+    type: 'hero',
+    title: 'A little mountain.\nIn every cup.',
+    eyebrow: 'PALAMPUR · KANGRA VALLEY · HIMACHAL PRADESH',
+    subtitle: 'Comforting chai. Beautiful leaf teas.\nA slower ritual, rooted in Palampur.',
+    imageUrl: '/chai/kangra-garden.jpg',
+    imageAlt: 'Tea gardens at Nagri near Palampur, with the Himalayan Dhauladhar mountains beyond',
+    buttonLabel: 'Find your everyday tea',
+    ctaLink: '/chai#teas',
+    imageCaption: 'THE PALAMPUR CHAI COLLECTION · 32.11° N 76.54° E',
+    isVisible: true,
+    order: 0,
+  },
+  {
+    id: 'values',
+    type: 'values',
+    title: 'Our values',
+    items: [
+      { title: 'A Kangra Valley story' },
+      { title: 'Loose leaf & real spices' },
+      { title: 'Made for your daily ritual' },
+    ],
+    isVisible: true,
+    order: 1,
+  },
+  {
+    id: 'teas',
+    type: 'featured_products',
+    title: 'Find a new favourite.',
+    eyebrow: 'YOUR CUP, YOUR MOMENT',
+    buttonLabel: 'Explore all teas',
+    ctaLink: '/chai/products',
+    limit: 6,
+    layout: 'grid',
+    isVisible: true,
+    order: 2,
+  },
+  {
+    id: 'our-story',
+    type: 'story',
+    title: 'From Palampur,\nwith warmth.',
+    eyebrow: 'A PLACE WORTH PAUSING FOR',
+    imageUrl: '/chai/kangra-garden.jpg',
+    imageAlt: 'Green Kangra tea gardens framed by snow-capped Dhauladhar peaks',
+    imageCaption: 'NAGRI, KANGRA VALLEY',
+    content:
+      'In Himachal Pradesh’s Kangra Valley, tea gardens sit beneath the Dhauladhar mountains. Palampur is the inspiration behind our collection: a place where a cup of tea invites you to slow down.\n\nStart with the familiar warmth of masala, ginger or cardamom chai. Explore the quieter side of tea with Kangra black, green and fragrant kahwa blends.',
+    buttonLabel: 'Explore the collection',
+    ctaLink: '/chai/products',
+    isVisible: true,
+    order: 3,
+  },
+  {
+    id: 'brewing',
+    type: 'steps',
+    title: 'Good tea.\nA little time.',
+    eyebrow: 'THE EVERYDAY RITUAL',
+    items: [
+      {
+        title: 'Measure a moment',
+        text: 'Use about 2 g of loose tea per cup. Let the blend set the mood.',
+      },
+      {
+        title: 'Bring it to life',
+        text: 'Simmer chai with water and milk. Steep green teas gently at 80°C.',
+      },
+      {
+        title: 'Make it yours',
+        text: 'Strain, pour and savour. Find the exact brewing guide on each tea’s page.',
+      },
+    ],
+    isVisible: true,
+    order: 4,
+  },
+  {
+    id: 'newsletter',
+    type: 'newsletter',
+    title: 'Stay for another cup.',
+    subtitle: 'Tea notes, new blends and little moments from Palampur Chai.',
+    buttonLabel: 'Keep me in the loop',
+    consentText: 'Subscribe to tea updates. Unsubscribe whenever you like.',
+    isVisible: true,
+    order: 5,
+  },
 ];
 
 export interface StoreTheme {
+  template?: 'classic' | 'chai';
   primaryColor: string;
   secondaryColor: string;
   fontFamily: string;
@@ -112,7 +278,14 @@ export interface TopBarConfig {
 }
 
 // Billboard Types
+export interface BannerPlacements {
+  home: boolean;
+  catalog: boolean;
+  categoryIds: string[];
+}
+
 export interface Billboard {
+  placements?: BannerPlacements;
   _id: string;
   storeId: string; // Reference to Store
   categoryId?: string; // Optional reference to Category
@@ -227,6 +400,7 @@ export interface Category {
   createdAt: Date;
   updatedAt: Date;
   billboards?: Billboard[]; // Populated
+  pageSections?: HomeSectionConfig[];
 }
 
 export interface CategoryWithChildren extends Category {
@@ -365,7 +539,7 @@ export interface Cart {
   total: number;
 }
 
-// Transaction Types  
+// Transaction Types
 export interface Transaction {
   _id: string;
   orderId: string;
@@ -434,6 +608,7 @@ export interface CreateStoreRequest {
   topBar?: TopBarConfig;
   homeBillboards?: string[];
   homeSections?: HomeSectionConfig[];
+  catalogSections?: HomeSectionConfig[];
   commerce?: CommerceSettings;
   seo?: { title?: string; description?: string; image?: string };
 }
@@ -451,6 +626,7 @@ export interface UpdateStoreRequest {
   topBar?: TopBarConfig;
   homeBillboards?: string[];
   homeSections?: HomeSectionConfig[];
+  catalogSections?: HomeSectionConfig[];
   commerce?: CommerceSettings;
   seo?: { title?: string; description?: string; image?: string };
 }
@@ -466,6 +642,7 @@ export interface ToggleStoreResponse {
 
 // Billboard API Input Types
 export interface CreateBillboardInput {
+  placements?: BannerPlacements;
   title: string;
   subtitle?: string;
   imageUrl: string;
@@ -477,6 +654,7 @@ export interface CreateBillboardInput {
 }
 
 export interface UpdateBillboardInput {
+  placements?: BannerPlacements;
   title?: string;
   subtitle?: string;
   imageUrl?: string;
@@ -498,6 +676,7 @@ export interface CreateCategoryInput {
   order?: number;
   isActive?: boolean;
   billboards?: string[];
+  pageSections?: HomeSectionConfig[];
 }
 
 export interface UpdateCategoryInput {
@@ -510,6 +689,7 @@ export interface UpdateCategoryInput {
   order?: number;
   isActive?: boolean;
   billboards?: string[];
+  pageSections?: HomeSectionConfig[];
 }
 
 export interface PaginatedResponse<T> {
@@ -597,7 +777,15 @@ export interface UploadedFile {
 }
 
 // Page Types
-export type SectionType = 'hero' | 'billboard' | 'featured_products' | 'featured_categories' | 'product_grid' | 'category_grid' | 'text_content' | 'custom_html';
+export type SectionType =
+  | 'hero'
+  | 'billboard'
+  | 'featured_products'
+  | 'featured_categories'
+  | 'product_grid'
+  | 'category_grid'
+  | 'text_content'
+  | 'custom_html';
 
 export interface PageSection {
   _id: string;
@@ -705,6 +893,7 @@ export interface CommerceSettings {
   shippingFee: number;
   freeShippingThreshold: number;
   codEnabled: boolean;
+  onlinePaymentsEnabled?: boolean;
   processingDays: number;
   deliveryMinDays: number;
   deliveryMaxDays: number;
@@ -713,10 +902,17 @@ export interface CommerceSettings {
 }
 
 export const DEFAULT_COMMERCE_SETTINGS: CommerceSettings = {
-  businessName: 'Crabtile', supportEmail: 'support@crabtile.com',
-  businessAddress: 'Himachal Pradesh, India', shippingFee: 99,
-  freeShippingThreshold: 2500, codEnabled: true, processingDays: 2,
-  deliveryMinDays: 3, deliveryMaxDays: 7, returnDays: 7, refundDays: 7,
+  businessName: 'Crabtile',
+  supportEmail: 'support@crabtile.com',
+  businessAddress: 'Himachal Pradesh, India',
+  shippingFee: 99,
+  freeShippingThreshold: 2500,
+  codEnabled: true,
+  processingDays: 2,
+  deliveryMinDays: 3,
+  deliveryMaxDays: 7,
+  returnDays: 7,
+  refundDays: 7,
 };
 
 export function getShipping(subtotal: number, settings?: Partial<CommerceSettings>) {
@@ -725,7 +921,48 @@ export function getShipping(subtotal: number, settings?: Partial<CommerceSetting
 }
 
 export const ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
-  pending: ['confirmed', 'cancelled'], confirmed: ['processing', 'cancelled'],
-  processing: ['shipped', 'cancelled'], shipped: ['delivered'],
-  delivered: [], cancelled: [], refunded: [],
+  pending: ['confirmed', 'cancelled'],
+  confirmed: ['processing', 'cancelled'],
+  processing: ['shipped', 'cancelled'],
+  shipped: ['delivered'],
+  delivered: [],
+  cancelled: [],
+  refunded: [],
 };
+
+export { POLICY_TITLES, policySections } from './policies';
+
+export function defaultCatalogSections(
+  title = 'All products',
+  description = '',
+  billboardIds: string[] = []
+): HomeSectionConfig[] {
+  return [
+    {
+      id: 'page-banners',
+      type: 'banner',
+      title: 'Page banners',
+      billboardIds,
+      isVisible: true,
+      order: 0,
+    },
+    {
+      id: 'page-heading',
+      type: 'page_heading',
+      title,
+      subtitle: description,
+      isVisible: true,
+      order: 1,
+    },
+    {
+      id: 'product-catalog',
+      type: 'catalog',
+      title: 'Products',
+      isVisible: true,
+      order: 2,
+      showFilters: true,
+      showSorting: true,
+      showProductCount: true,
+    },
+  ];
+}

@@ -1,4 +1,16 @@
 import { z } from 'zod';
+import { pageSectionsSchema } from './store.schema';
+const imagePath = z
+  .string()
+  .refine(
+    (value) => /^https:\/\//i.test(value) || /^\/(?!\/)[^\\\s]+$/.test(value),
+    'Use an HTTPS image URL or a local image path'
+  );
+export const placementsSchema = z.object({
+  home: z.boolean(),
+  catalog: z.boolean(),
+  categoryIds: z.array(z.string().regex(/^[a-f0-9]{24}$/i)).max(100),
+});
 
 export const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -10,10 +22,21 @@ const optionalString = z.string().optional().or(z.literal(''));
 export const createBillboardSchema = z.object({
   title: z.string().min(1, 'title is required').max(200),
   subtitle: optionalString,
-  imageUrl: z.string().url('imageUrl must be a valid URL'),
+  imageUrl: imagePath,
+  placements: placementsSchema.optional(),
   categoryId: optionalString,
   ctaText: optionalString,
-  ctaLink: z.string().refine((value) => !value || (!/[\\\s]/.test(value) && !value.startsWith('//') && (value.startsWith('/') || /^https:\/\//i.test(value))), 'Use a store path or HTTPS URL').optional(),
+  ctaLink: z
+    .string()
+    .refine(
+      (value) =>
+        !value ||
+        (!/[\\\s]/.test(value) &&
+          !value.startsWith('//') &&
+          (value.startsWith('/') || /^https:\/\//i.test(value))),
+      'Use a store path or HTTPS URL'
+    )
+    .optional(),
   order: z.number().int().nonnegative().optional(),
   isActive: z.boolean().optional(),
 });
@@ -47,6 +70,7 @@ export const createCategorySchema = z.object({
   order: z.number().int().nonnegative().optional(),
   isActive: z.boolean().optional(),
   billboards: z.array(z.string()).optional(),
+  pageSections: pageSectionsSchema.optional(),
 });
 
 export const updateCategorySchema = createCategorySchema.partial();
@@ -89,10 +113,14 @@ export const createProductSchema = z.object({
   stock: z.number().int().nonnegative().optional(),
   sku: z.string().optional(), // Optional for variant products
   hasVariants: z.boolean().optional(),
-  variantOptions: z.array(z.object({
-    name: z.string().min(1),
-    values: z.array(z.string().min(1)).min(1),
-  })).optional(),
+  variantOptions: z
+    .array(
+      z.object({
+        name: z.string().min(1),
+        values: z.array(z.string().min(1)).min(1),
+      })
+    )
+    .optional(),
 });
 
 export const updateProductSchema = createProductSchema.partial();
@@ -101,19 +129,27 @@ export const updateStockSchema = z.object({
   stock: z.number().int().nonnegative('stock must be non-negative'),
 });
 
-export const listProductsQuerySchema = z.object({
-  page: z.coerce.number().int().positive().optional(),
-  limit: z.coerce.number().int().positive().max(100).optional(),
-  search: z.string().max(80).optional(),
-  packSize: z.string().trim().min(1).max(80).optional(),
-  category: z.string().optional(),
-  minPrice: z.coerce.number().nonnegative().optional(),
-  maxPrice: z.coerce.number().nonnegative().optional(),
-  isFeatured: z.enum(['true', 'false']).optional(),
-  includeInactive: z.enum(['true', 'false']).optional(),
-  sortBy: z.enum(['createdAt', 'name', 'sellingPrice']).optional(),
-  sortOrder: z.enum(['asc', 'desc']).optional(),
-}).refine(value => value.minPrice === undefined || value.maxPrice === undefined || value.minPrice <= value.maxPrice, { message: 'Minimum price must not exceed maximum price', path: ['minPrice'] });
+export const listProductsQuerySchema = z
+  .object({
+    page: z.coerce.number().int().positive().optional(),
+    limit: z.coerce.number().int().positive().max(100).optional(),
+    search: z.string().max(80).optional(),
+    packSize: z.string().trim().min(1).max(80).optional(),
+    category: z.string().optional(),
+    minPrice: z.coerce.number().nonnegative().optional(),
+    maxPrice: z.coerce.number().nonnegative().optional(),
+    isFeatured: z.enum(['true', 'false']).optional(),
+    includeInactive: z.enum(['true', 'false']).optional(),
+    sortBy: z.enum(['createdAt', 'name', 'sellingPrice']).optional(),
+    sortOrder: z.enum(['asc', 'desc']).optional(),
+  })
+  .refine(
+    (value) =>
+      value.minPrice === undefined ||
+      value.maxPrice === undefined ||
+      value.minPrice <= value.maxPrice,
+    { message: 'Minimum price must not exceed maximum price', path: ['minPrice'] }
+  );
 
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;

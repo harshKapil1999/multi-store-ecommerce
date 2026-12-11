@@ -1,0 +1,697 @@
+.chai-store {
+  --tea: #173e35;
+  --paper: #f7f4ec;
+  --ink: #20382e;
+  --copper: #a55d36;
+  background: var(--paper) !important;
+  color: var(--ink) !important;
+  font-family: Arial, Helvetica, sans-serif;
+  scroll-behavior: smooth;
+}
+.chai-store h1,
+.chai-store h2,
+.chai-store h3 {
+  font-family: Georgia, 'Times New Roman', serif;
+}
+.chai-announcement {
+  background: var(--tea);
+  color: #fff;
+  text-align: center;
+  padding: 11px 18px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+.chai-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 23px 5%;
+  background: var(--paper);
+  border-bottom: 1px solid #173e351b;
+}
+.chai-wordmark {
+  display: flex;
+  flex-direction: column;
+  line-height: 1;
+  color: inherit;
+}
+.chai-wordmark > span {
+  font-size: 10px;
+  letter-spacing: 0.32em;
+  font-weight: 600;
+  margin-left: 3px;
+}
+.chai-wordmark strong {
+  font-family: Georgia, serif;
+  font-weight: 400;
+  font-size: 44px;
+  letter-spacing: -2px;
+}
+.chai-wordmark-dot {
+  color: var(--copper);
+}
+.chai-desktop-nav {
+  display: flex;
+  gap: 30px;
+  font-size: 14px;
+}
+.chai-desktop-nav a:hover,
+.chai-header-actions a:hover {
+  color: var(--copper);
+}
+.chai-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.chai-header-actions a,
+.chai-menu-toggle {
+  min-width: 28px;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.chai-bag {
+  position: relative;
+}
+.chai-bag span {
+  position: absolute;
+  right: -9px;
+  top: -5px;
+  font-size: 12px;
+  background: var(--tea);
+  color: white;
+  border-radius: 50%;
+  width: 19px;
+  height: 19px;
+  text-align: center;
+}
+.chai-menu-toggle {
+  display: none;
+}
+.chai-mobile-nav {
+  display: flex;
+  flex-direction: column;
+  padding: 20px 5%;
+  gap: 20px;
+  background: var(--paper);
+}
+.chai-hero {
+  height: 650px;
+  min-height: 540px;
+  position: relative;
+  overflow: hidden;
+  background: var(--tea);
+  color: white;
+}
+.chai-hero > img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 50%;
+}
+.chai-hero-shade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(9, 31, 25, 0.8),
+      rgba(10, 30, 22, 0.38) 55%,
+      rgba(10, 30, 22, 0.05)
+    ),
+    linear-gradient(0deg, rgba(9, 31, 25, 0.4), transparent 40%);
+}
+.chai-hero-copy {
+  position: relative;
+  max-width: 1440px;
+  margin: auto;
+  padding: 94px 6%;
+}
+.chai-eyebrow {
+  font-family: Arial, Helvetica, sans-serif !important;
+  font-size: 12px;
+  letter-spacing: 0.19em;
+  line-height: 1.7;
+  font-weight: 600;
+}
+.chai-hero h1 {
+  font-size: clamp(52px, 6.4vw, 88px);
+  font-weight: 400;
+  line-height: 1.04;
+  letter-spacing: -0.04em;
+  margin: 22px 0;
+}
+.chai-hero h1 em {
+  color: #e1c398;
+  font-weight: 400;
+}
+.chai-hero-copy > p:not(.chai-eyebrow) {
+  font-size: 18px;
+  line-height: 1.7;
+  color: #f4f2e8;
+  margin-bottom: 28px;
+}
+.chai-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--tea);
+  color: white;
+  border: 1px solid var(--tea);
+  padding: 16px 28px;
+  font-size: 14px;
+  transition: background 0.2s;
+  min-height: 50px;
+}
+.chai-button:hover {
+  background: #255349;
+}
+.chai-button-light {
+  background: var(--paper);
+  border-color: var(--paper);
+  color: var(--tea);
+}
+.chai-button-light:hover {
+  background: #e5ddcc;
+}
+.chai-hero-bottom {
+  position: absolute;
+  bottom: 28px;
+  left: 6%;
+  right: 6%;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  letter-spacing: 0.13em;
+  color: #ffffffc7;
+}
+.chai-values {
+  display: flex;
+  justify-content: space-evenly;
+  gap: 20px;
+  padding: 24px 5%;
+  border-bottom: 1px solid #173e3525;
+  font-size: 14px;
+}
+.chai-values span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.chai-collection {
+  max-width: 1440px;
+  margin: auto;
+  padding: 84px 6% 90px;
+  scroll-margin-top: 25px;
+}
+.chai-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 20px;
+  margin-bottom: 38px;
+}
+.chai-section-heading .chai-eyebrow {
+  color: var(--copper);
+}
+.chai-section-heading h2,
+.chai-story h2,
+.chai-brewing h2 {
+  font-size: clamp(34px, 4vw, 52px);
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  margin-top: 10px;
+}
+.chai-section-heading > a {
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+.chai-product-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 44px 26px;
+}
+.chai-product-photo {
+  position: relative;
+  aspect-ratio: 1;
+  background: #ece9e1;
+  overflow: hidden;
+}
+.chai-product-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.5s;
+}
+.chai-product-card:hover img {
+  transform: scale(1.04);
+}
+.chai-product-tag {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  padding: 7px 10px;
+  background: #f7f4ecdd;
+  color: var(--tea);
+}
+.chai-product-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11px;
+  color: #6f7467;
+  margin: 17px 0 9px;
+  letter-spacing: 0.025em;
+}
+.chai-product-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+.chai-product-title h3 {
+  font-size: 25px;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+}
+.chai-product-title > span {
+  font-size: 14px;
+  white-space: nowrap;
+}
+.chai-product-card p {
+  font-size: 14px;
+  color: #657166;
+  margin: 7px 0 14px;
+}
+.chai-product-link {
+  font-size: 12px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  border-bottom: 1px solid #a55d3660;
+  padding-bottom: 3px;
+  color: var(--copper);
+}
+.chai-story {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #e8ecdf;
+  min-height: 500px;
+}
+.chai-story-image {
+  position: relative;
+  min-height: 500px;
+}
+.chai-story-image img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.chai-story-image > span {
+  position: absolute;
+  bottom: 22px;
+  left: 28px;
+  color: white;
+  background: #173e35b0;
+  padding: 8px 12px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+}
+.chai-story-copy {
+  padding: 70px 12%;
+  align-self: center;
+}
+.chai-story-copy > .chai-eyebrow {
+  color: var(--copper);
+}
+.chai-story-copy p:not(.chai-eyebrow) {
+  font-size: 16px;
+  line-height: 1.85;
+  margin-top: 22px;
+  color: #435749;
+}
+.chai-story-copy .chai-button {
+  margin-top: 28px;
+}
+.chai-brewing {
+  max-width: 1440px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 1fr 1fr;
+  gap: 40px;
+  padding: 88px 6%;
+}
+.chai-brewing h2 {
+  font-size: 42px;
+}
+.chai-brewing h2 em {
+  color: var(--copper);
+}
+.chai-brew-step > span {
+  display: block;
+  color: var(--copper);
+  font-family: Georgia, serif;
+  font-size: 32px;
+  border-bottom: 1px solid #173e3525;
+  padding-bottom: 20px;
+  margin-bottom: 22px;
+}
+.chai-brew-step h3 {
+  font-size: 22px;
+  margin-bottom: 14px;
+  font-weight: 400;
+}
+.chai-brew-step p {
+  font-size: 15px;
+  line-height: 1.8;
+  color: #617065;
+}
+.chai-newsletter section {
+  background: #e8ecdf !important;
+  color: var(--tea) !important;
+}
+.chai-newsletter h2 {
+  font-size: 42px;
+  font-weight: 400;
+}
+.chai-footer {
+  background: #153a31;
+  color: #f7f4ec;
+  padding: 62px 6% 24px;
+}
+.chai-footer-grid {
+  max-width: 1270px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 1fr 1.2fr;
+  gap: 42px;
+}
+.chai-footer h2 {
+  font-family: Arial, sans-serif;
+  font-size: 14px;
+  margin-bottom: 22px;
+  font-weight: 500;
+}
+.chai-footer p {
+  font-size: 14px;
+  line-height: 1.8;
+  color: #c4cec2;
+  margin: 20px 0;
+}
+.chai-footer-grid > div > a:not(.chai-wordmark) {
+  display: block;
+  font-size: 14px;
+  color: #c4cec2;
+  margin-bottom: 13px;
+}
+.chai-footer a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.chai-footer-bottom {
+  max-width: 1270px;
+  margin: 48px auto 0;
+  border-top: 1px solid #ffffff26;
+  padding: 24px 0 0;
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #c4cec2;
+}
+.chai-footer .chai-photo-credit {
+  max-width: 1270px;
+  margin: 18px auto 0;
+  font-size: 11px;
+  color: #abbcaf;
+}
+.chai-store main .bg-white,
+.chai-store main .dark\:bg-black,
+.chai-store main .dark\:bg-zinc-950 {
+  background-color: var(--paper) !important;
+}
+.chai-store main .text-black,
+.chai-store main .text-gray-950,
+.chai-store main .text-gray-900,
+.chai-store main .dark\:text-white {
+  color: var(--ink) !important;
+}
+.chai-store main .dark\:text-gray-300,
+.chai-store main .dark\:text-gray-400 {
+  color: #526957 !important;
+}
+.chai-store main .dark\:bg-zinc-900 {
+  background-color: #e8ecdf !important;
+}
+.chai-store main .dark\:border-zinc-700,
+.chai-store main .dark\:border-white\/10 {
+  border-color: #173e3526 !important;
+}
+.chai-store main .dark\:bg-white {
+  background-color: var(--tea) !important;
+  color: white !important;
+}
+.chai-store main .dark\:text-black {
+  color: white !important;
+}
+.chai-store main h1 {
+  font-weight: 400;
+}
+.chai-store main .chai-hero h1 {
+  color: white !important;
+}
+.chai-store main button:disabled {
+  opacity: 0.5;
+}
+.chai-store :focus-visible {
+  outline: 2px solid var(--copper);
+  outline-offset: 4px;
+}
+.chai-store main .text-sm {
+  font-size: 14px;
+}
+.chai-store main .rounded-full {
+  border-radius: 3px;
+}
+.chai-store main .dark\:bg-white\/10 {
+  background-color: #173e3512 !important;
+}
+@media (min-width: 1500px) {
+  .chai-hero {
+    height: 710px;
+  }
+  .chai-hero-copy {
+    padding-top: 115px;
+  }
+}
+@media (max-width: 1000px) {
+  .chai-desktop-nav {
+    gap: 18px;
+  }
+  .chai-header-actions {
+    gap: 16px;
+  }
+  .chai-product-title {
+    display: block;
+  }
+  .chai-product-title > span {
+    display: block;
+    margin-top: 8px;
+  }
+  .chai-product-meta {
+    flex-wrap: wrap;
+  }
+  .chai-story-copy {
+    padding: 50px 9%;
+  }
+  .chai-brewing {
+    grid-template-columns: 1fr 1fr;
+    gap: 35px;
+  }
+  .chai-footer-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .chai-announcement {
+    font-size: 11px;
+    padding: 10px;
+  }
+  .chai-header {
+    padding: 18px 6%;
+  }
+  .chai-wordmark strong {
+    font-size: 36px;
+  }
+  .chai-wordmark > span {
+    font-size: 9px;
+  }
+  .chai-desktop-nav {
+    display: none;
+  }
+  .chai-menu-toggle {
+    display: flex;
+  }
+  .chai-header-actions {
+    gap: 16px;
+  }
+  .chai-hero {
+    height: 570px;
+    min-height: 570px;
+  }
+  .chai-hero-copy {
+    padding: 90px 7%;
+  }
+  .chai-hero h1 {
+    font-size: 57px;
+  }
+  .chai-hero-copy > .chai-eyebrow {
+    font-size: 10px;
+    max-width: 270px;
+  }
+  .chai-hero-copy > p:not(.chai-eyebrow) {
+    font-size: 16px;
+  }
+  .chai-hero-shade {
+    background:
+      linear-gradient(90deg, #091f19cc, #091f1944),
+      linear-gradient(0deg, #091f1966, transparent 65%);
+  }
+  .chai-hero-bottom {
+    font-size: 9px;
+    left: 7%;
+    right: 7%;
+  }
+  .chai-hero-bottom > span:last-child {
+    display: none;
+  }
+  .chai-values {
+    gap: 12px;
+    padding: 20px 6%;
+    justify-content: space-between;
+    font-size: 11px;
+  }
+  .chai-values span {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 8px;
+  }
+  .chai-collection {
+    padding: 55px 6%;
+  }
+  .chai-section-heading {
+    align-items: start;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .chai-product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 34px 16px;
+  }
+  .chai-product-title h3 {
+    font-size: 21px;
+  }
+  .chai-product-tag {
+    font-size: 8px;
+    left: 8px;
+    top: 8px;
+    padding: 5px 7px;
+  }
+  .chai-product-meta {
+    font-size: 10px;
+    margin: 12px 0 8px;
+    gap: 5px;
+  }
+  .chai-product-card p {
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .chai-product-link {
+    font-size: 10px;
+  }
+  .chai-story {
+    grid-template-columns: 1fr;
+  }
+  .chai-story-image {
+    min-height: 340px;
+  }
+  .chai-story-copy {
+    padding: 44px 7% 50px;
+  }
+  .chai-brewing {
+    grid-template-columns: 1fr;
+    padding: 55px 7%;
+    gap: 30px;
+  }
+  .chai-brew-step > span {
+    padding-bottom: 12px;
+    margin-bottom: 15px;
+  }
+  .chai-brewing h2 {
+    font-size: 38px;
+  }
+  .chai-footer {
+    padding: 48px 7% 24px;
+  }
+  .chai-footer-grid {
+    gap: 35px 22px;
+  }
+  .chai-footer-grid > div:first-child {
+    grid-column: 1/-1;
+  }
+  .chai-footer-grid > div:last-child {
+    grid-column: 1/-1;
+  }
+  .chai-footer-bottom {
+    flex-wrap: wrap;
+    gap: 15px;
+    margin-top: 30px;
+  }
+  .chai-newsletter h2 {
+    font-size: 34px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chai-store * {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+.chai-newsletter input {
+  color: var(--tea) !important;
+  border-color: #173e3550 !important;
+}
+.chai-newsletter button {
+  background: var(--tea) !important;
+  color: white !important;
+}
+.chai-newsletter .text-zinc-400 {
+  color: #526957 !important;
+}
+.chai-newsletter button svg {
+  display: none;
+}
+.chai-store main .dark\:bg-white button {
+  color: white !important;
+}
+@media (max-width: 760px) {
+  .chai-store main main .w-40 {
+    width: 90px;
+    height: 90px;
+  }
+  .chai-store main main .flex.justify-between.items-start {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .chai-store main main .gap-6 {
+    gap: 16px;
+  }
+}

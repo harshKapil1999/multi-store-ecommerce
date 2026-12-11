@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Billboard } from '@repo/types';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { storeHref } from '@repo/utils';
 
 interface HeroCarouselProps {
   billboards: Billboard[];
@@ -28,14 +29,6 @@ export function HeroCarousel({ billboards, storeSlug }: HeroCarouselProps) {
 
   const nextSlide = () => {
     setCurrent((prev) => (prev + 1) % billboards.length);
-  };
-
-  // Helper function to build CTA link with store slug prepended
-  const buildCtaLink = (ctaLink?: string): string => {
-    const fallback = storeSlug ? `/${storeSlug}/products` : '/';
-    if (!ctaLink || /[\\\s]/.test(ctaLink) || ctaLink.startsWith('//')) return fallback;
-    if (ctaLink.startsWith('/')) return storeSlug && !ctaLink.startsWith(`/${storeSlug}/`) && ctaLink !== `/${storeSlug}` ? `/${storeSlug}${ctaLink}` : ctaLink;
-    return /^https:\/\//i.test(ctaLink) ? ctaLink : fallback;
   };
 
   if (!billboards || billboards.length === 0) return null;
@@ -78,7 +71,7 @@ export function HeroCarousel({ billboards, storeSlug }: HeroCarouselProps) {
                 </h2>
                 {billboard.ctaText && (
                   <Link
-                    href={buildCtaLink(billboard.ctaLink)}
+                    href={storeHref(billboard.ctaLink, storeSlug || '')}
                     className="inline-block bg-white text-black px-8 py-4 rounded-full font-bold text-lg hover:bg-gray-200 transition-transform hover:scale-105"
                   >
                     {billboard.ctaText}

@@ -1,3 +1,4 @@
+import { validateSectionResources } from '../services/section-resources.service';
 import { canReadDrafts } from '../middleware/store-context';
 import { Response, NextFunction } from 'express';
 import { Product } from '../models/product.model';
@@ -9,6 +10,7 @@ import { CreateCategoryInput, UpdateCategoryInput } from '../validators/billboar
 
 async function validateCategoryLinks(storeId: string, input: CreateCategoryInput | UpdateCategoryInput, id?: string) {
   if (input.billboards && await Billboard.countDocuments({ _id: { $in: input.billboards }, storeId }) !== new Set(input.billboards).size) throw new AppError('Billboards must belong to this store.', 400);
+  await validateSectionResources(storeId, input.pageSections);
   let parentId = input.parentId;
   const seen = new Set(id ? [id] : []);
   while (parentId) {
