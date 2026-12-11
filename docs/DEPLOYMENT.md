@@ -5,9 +5,12 @@ See [current database, caching, shipping and scale-to-zero deployment requiremen
 ## Railway deployment
 
 The production API runs in the `crabtile-shop` project in **Harsh Kapil's
-Projects**. Deploy the `backend` service and the private Redis `cache` service
-to Singapore (`asia-southeast1-eqsg3a`), with one replica each. The commerce
-and platform databases use Neon Singapore. Hostinger routes
+Projects**. Deploy one `backend` replica in Singapore
+(`asia-southeast1-eqsg3a`). The commerce and platform databases use Neon
+Singapore. Set `REDIS_URL` in the backend's Railway variables to the
+password-authenticated `redis://` endpoint for the free 30 MB Redis Cloud
+database in AWS Singapore (`ap-southeast-1`). This tier uses connections
+without TLS. Redis caches anonymous catalog responses. Hostinger routes
 `shopbackend.crabtile.com` to Railway by CNAME and publishes the Railway
 ownership TXT record. Storefront and admin deployments are on Vercel.
 
@@ -22,11 +25,10 @@ catalog after deployment to verify database access. Check for `X-Cache: HIT`
 on a repeated anonymous catalog request. Apply database migrations when the
 release requires a schema change.
 
-Enable Serverless on the Railway backend and deploy again to apply it.
-Railway detects idleness from outbound traffic. A request wakes the API,
-and the first request may take longer. The backend opens database connections
-on demand and disables TCP keepalives on its Redis connection. Keep the
-private Redis service running to preserve the cache when the API sleeps.
+The Railway config enables Serverless. Railway sleeps the backend after about
+5–10 minutes without outbound traffic. The backend opens PostgreSQL and Redis
+connections on demand and closes them after 10 seconds of inactivity. A new
+request wakes the API and may take longer while the backend starts.
 The storefront retries a Railway 502 once for anonymous catalog reads.
 The public Palampur Chai homepage can be cached at the Vercel edge for 20
 seconds. Checkout and account routes retain their existing cache behavior.

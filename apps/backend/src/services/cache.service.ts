@@ -1,7 +1,7 @@
-import { createClient } from 'redis';
+import { createClient, SocketTimeoutError } from 'redis';
 import { randomUUID } from 'node:crypto';
 let client: ReturnType<typeof createClient> | undefined;
-let connecting: Promise<any> | undefined;
+let connecting: Promise<ReturnType<typeof createClient>> | undefined;
 let retryAfter = 0;
 const scoped = (key: string) => `${process.env.CACHE_NAMESPACE || 'commerce'}:${key}`;
 async function bounded<T>(operation: Promise<T>): Promise<T> {
@@ -15,17 +15,20 @@ export async function getRedis() {
     client = createClient({ url: process.env.REDIS_URL, disableOfflineQueue: true,
       socket: {
         connectTimeout: Number(process.env.REDIS_CONNECT_TIMEOUT_MS || 2000),
-        // TCP keepalive packets count as network activity for Railway Serverless.
+        // Redis can send its own TCP keepalives. Close the socket before they keep Railway awake.
         keepAlive: false,
+        socketTimeout: 10_000,
         reconnectStrategy: false,
       } });
-    client.on('error', () => { retryAfter = Date.now() + 10_000; });
+    client.on('error', (error) => {
+      if (!(error instanceof SocketTimeoutError)) retryAfter = Date.now() + 10_000;
+    });
   }
   try {
-    if (!client.isOpen) {
-      connecting ||= client.connect().finally(() => { connecting = undefined; });
-      await connecting;
+    if (!connecting && !client.isOpen) {
+      connecting = client.connect().finally(() => { connecting = undefined; });
     }
+    await connecting;
     return client.isReady ? client : null;
   } catch { retryAfter = Date.now() + 10_000; return null; }
 }
