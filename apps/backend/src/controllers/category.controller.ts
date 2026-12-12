@@ -32,11 +32,14 @@ export const listCategories = async (req: AuthRequest, res: Response, next: Next
       query.isFeatured = true;
     }
 
+    const safePage = Math.max(1, Math.floor(Number(page) || 1));
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(Number(limit) || 20)));
+
     const [categories, total] = await Promise.all([
       Category.find(query)
         .sort({ order: 1, name: 1 })
-        .limit(Math.min(100, Math.max(1, Math.floor(Number(limit) || 20))))
-        .skip((Math.max(1, Math.floor(Number(page) || 1)) - 1) * Math.min(100, Math.max(1, Math.floor(Number(limit) || 20)))),
+        .limit(safeLimit)
+        .skip((safePage - 1) * safeLimit),
       Category.countDocuments(query),
     ]);
 
@@ -45,9 +48,9 @@ export const listCategories = async (req: AuthRequest, res: Response, next: Next
       data: {
         data: categories,
         total,
-        page: Number(page),
-        limit: Number(limit),
-        totalPages: Math.ceil(total / Number(limit)),
+        page: safePage,
+        limit: safeLimit,
+        totalPages: Math.ceil(total / safeLimit),
       },
     });
   } catch (error) {
@@ -140,6 +143,9 @@ export const updateCategory = async (req: AuthRequest, res: Response, next: Next
     }
 
     Object.assign(category, input);
+    if (input.parentId === '' || input.parentId === null) {
+      category.parentId = null as any;
+    }
     await category.save();
 
     res.json({ success: true, data: category });

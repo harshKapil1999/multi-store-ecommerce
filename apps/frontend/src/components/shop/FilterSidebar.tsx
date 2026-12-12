@@ -16,6 +16,17 @@ interface FilterSidebarProps {
   onFilterChange?: (filters: Record<string, string[]>) => void;
 }
 
+const packSizeToBaseUnit = (value: string): number => {
+  const match = value.trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*(kg|g|l|ml|oz|lb)?/);
+  if (!match) return Number.MAX_SAFE_INTEGER;
+  const amount = parseFloat(match[1]);
+  const unit = match[2] || '';
+  if (unit === 'kg' || unit === 'l') return amount * 1000;
+  if (unit === 'lb') return amount * 453.592;
+  if (unit === 'oz') return amount * 28.3495;
+  return amount;
+};
+
 export function FilterSidebar({ 
   categories, 
   storeSlug, 
@@ -248,12 +259,13 @@ export function FilterSidebar({
        ))}
 
        {packSizes.length > 0 && <div className="mb-6 border-b border-gray-200 pb-6 dark:border-white/10">
-          <button onClick={() => toggleSection('quantity')} className="mb-4 flex w-full items-center justify-between"><span className="text-lg font-semibold">Shop by Quantity</span>{openSections.quantity ? <ChevronUp size={16}/> : <ChevronDown size={16}/>}</button>
-          {openSections.quantity && <div className="space-y-3">{[...packSizes].sort((a,b) => parseFloat(a) - parseFloat(b)).map(size => <label key={size} className="flex cursor-pointer items-center gap-3"><input type="checkbox" checked={searchParams.get('packSize') === size} onChange={() => selectPack(size)} className="h-6 w-6 rounded-md border-gray-400"/><span>{size} pack</span></label>)}</div>}
+          <button type="button" onClick={() => toggleSection('quantity')} className="mb-4 flex w-full items-center justify-between"><span className="text-lg font-semibold">Shop by Quantity</span>{openSections.quantity ? <ChevronUp size={16}/> : <ChevronDown size={16}/>}</button>
+          {openSections.quantity && <div className="space-y-3">{[...packSizes].sort((a,b) => packSizeToBaseUnit(a) - packSizeToBaseUnit(b)).map(size => <label key={size} className="flex cursor-pointer items-center gap-3"><input type="checkbox" checked={searchParams.get('packSize') === size} onChange={() => selectPack(size)} className="h-6 w-6 rounded-md border-gray-400"/><span>{size} pack</span></label>)}</div>}
        </div>}
        {/* Price Filter */}
        {priceRanges.length > 0 && <div className="mb-6 border-b border-gray-200 pb-6 dark:border-white/10">
-          <button 
+          <button
+            type="button"
             onClick={() => toggleSection('price')}
             className="mb-4 flex w-full items-center justify-between"
           >
@@ -278,6 +290,26 @@ export function FilterSidebar({
              </div>
           )}
        </div>}
+       {isMobileOpen && (
+         <div className="sticky bottom-0 flex items-center gap-3 border-t border-gray-200 bg-white pt-4 dark:border-white/10 dark:bg-black lg:hidden">
+           {selectedCount > 0 && (
+             <button
+               type="button"
+               onClick={clearFilters}
+               className="flex-1 rounded-full border border-gray-300 px-4 py-2.5 text-sm font-semibold dark:border-white/20"
+             >
+               Clear all
+             </button>
+           )}
+           <button
+             type="button"
+             onClick={() => setIsMobileOpen(false)}
+             className="flex-1 rounded-full bg-black px-4 py-2.5 text-sm font-semibold text-white dark:bg-white dark:text-black"
+           >
+             Done
+           </button>
+         </div>
+       )}
     </aside>
     </>
   );

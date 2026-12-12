@@ -43,6 +43,13 @@
       "when": 1792339166504,
       "tag": "0005_page_sections_and_banners",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797000000000,
+      "tag": "0006_tenancy_and_performance",
+      "breakpoints": true
     }
   ]
 }

@@ -33,14 +33,16 @@ export default function CheckoutPage() {
   const { user, isAuthenticated } = useAuth();
   const [loading, setLoading] = useState(false);
   const [showOtpModal, setShowOtpModal] = useState(false);
+  const [pendingOrderAfterAuth, setPendingOrderAfterAuth] = useState(false);
 
   const [savedAddresses, setSavedAddresses] = useState<UserAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState('');
   const [saveAddressForFuture, setSaveAddressForFuture] = useState(true);
 
+  const initialNameParts = (user?.name || '').trim().split(/\s+/).filter(Boolean);
   const [formData, setFormData] = useState({
-    firstName: user?.name.split(' ')[0] || '',
-    lastName: user?.name.split(' ')[1] || '',
+    firstName: initialNameParts[0] || '',
+    lastName: initialNameParts.slice(1).join(' '),
     email: user?.email || '',
     phone: user?.addresses?.[0]?.phone || '',
     address: user?.addresses?.[0]?.address1 || '',
@@ -54,10 +56,21 @@ export default function CheckoutPage() {
     if (user?.email) setFormData((current) => ({ ...current, email: user.email }));
   }, [user?.email]);
 
-  const chaiOnlineEnabled = store?.commerce?.onlinePaymentsEnabled !== false;
+  const onlinePaymentsEnabled = store?.commerce?.onlinePaymentsEnabled !== false;
+  const codEnabled = (store?.commerce?.codEnabled ?? DEFAULT_COMMERCE_SETTINGS.codEnabled) !== false;
+  const hasAnyPaymentMethod = onlinePaymentsEnabled || codEnabled;
+
   const [paymentMethod, setPaymentMethod] = useState<'razorpay' | 'cod'>(
-    !chaiOnlineEnabled ? 'cod' : 'razorpay'
+    onlinePaymentsEnabled ? 'razorpay' : 'cod'
   );
+
+  useEffect(() => {
+    if (!onlinePaymentsEnabled && codEnabled) {
+      setPaymentMethod('cod');
+    } else if (onlinePaymentsEnabled && !codEnabled) {
+      setPaymentMethod('razorpay');
+    }
+  }, [onlinePaymentsEnabled, codEnabled]);
 
   const applySavedAddress = (address: UserAddress) => {
     setSelectedAddressId(address._id || '');
@@ -126,10 +139,30 @@ export default function CheckoutPage() {
         'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
       );
       if (existingScript) {
-        existingScript.addEventListener('load', () => resolve(), { once: true });
+        if (existingScript.dataset.loaded === 'true') {
+          if (window.Razorpay) resolve();
+          else reject(new Error('Razorpay checkout failed to initialize. Please refresh and retry.'));
+          return;
+        }
+        const timeout = window.setTimeout(() => {
+          reject(new Error('Timed out loading Razorpay checkout. Please retry.'));
+        }, 15000);
+        existingScript.addEventListener(
+          'load',
+          () => {
+            window.clearTimeout(timeout);
+            existingScript.dataset.loaded = 'true';
+            resolve();
+          },
+          { once: true }
+        );
         existingScript.addEventListener(
           'error',
-          () => reject(new Error('Unable to load Razorpay checkout')),
+          () => {
+            window.clearTimeout(timeout);
+            existingScript.remove();
+            reject(new Error('Unable to load Razorpay checkout'));
+          },
           { once: true }
         );
         return;
@@ -138,8 +171,17 @@ export default function CheckoutPage() {
       const script = document.createElement('script');
       script.src = 'https://checkout.razorpay.com/v1/checkout.js';
       script.async = true;
-      script.onload = () => resolve();
+      const timeout = window.setTimeout(() => {
+        script.remove();
+        reject(new Error('Timed out loading Razorpay checkout. Please retry.'));
+      }, 15000);
+      script.onload = () => {
+        window.clearTimeout(timeout);
+        script.dataset.loaded = 'true';
+        resolve();
+      };
       script.onerror = () => {
+        window.clearTimeout(timeout);
         script.remove();
         reject(new Error('Unable to load Razorpay checkout. Please retry.'));
       };
@@ -300,7 +342,7 @@ export default function CheckoutPage() {
         orderId: order._id,
         storeId: store._id,
         notes: {
-          customer_email: formData.email,
+          customer_email: verifiedUser.email,
           customer_phone: formData.phone,
         },
       });
@@ -395,7 +437,13 @@ export default function CheckoutPage() {
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (!hasAnyPaymentMethod) {
+      toast.error('No payment methods are currently available for this store.');
+      return;
+    }
+
     if (!isAuthenticated || user?.email.toLowerCase() !== formData.email.trim().toLowerCase()) {
+      setPendingOrderAfterAuth(true);
       setShowOtpModal(true);
       return;
     }
@@ -408,14 +456,22 @@ export default function CheckoutPage() {
       <OtpModal
         key={formData.email}
         isOpen={showOtpModal}
-        onClose={() => setShowOtpModal(false)}
-        onSuccess={() => {
-          setFormData((current) => ({
-            ...current,
-            email: useAuth.getState().user?.email || current.email,
-          }));
+        title="Verify Email"
+        onClose={() => {
           setShowOtpModal(false);
-          processOrder();
+          setPendingOrderAfterAuth(false);
+        }}
+        onSuccess={() => {
+          const verifiedEmail = useAuth.getState().user?.email;
+          if (verifiedEmail) {
+            setFormData((current) => ({ ...current, email: verifiedEmail }));
+          }
+          const shouldContinue = pendingOrderAfterAuth;
+          setShowOtpModal(false);
+          setPendingOrderAfterAuth(false);
+          if (shouldContinue) {
+            void processOrder();
+          }
         }}
         initialEmail={formData.email}
       />
@@ -429,7 +485,11 @@ export default function CheckoutPage() {
           <div className="flex items-center gap-6">
             {!isAuthenticated ? (
               <button
-                onClick={() => setShowOtpModal(true)}
+                type="button"
+                onClick={() => {
+                  setPendingOrderAfterAuth(false);
+                  setShowOtpModal(true);
+                }}
                 className="text-sm font-bold flex items-center gap-2 hover:text-gray-500 transition-colors"
               >
                 <User size={18} />
@@ -438,12 +498,12 @@ export default function CheckoutPage() {
             ) : (
               <div className="text-sm font-bold flex items-center gap-2">
                 <CheckCircle2 size={18} className="text-green-500" />
-                Hi, {user?.name.split(' ')[0]}
+                Hi, {(user?.name || '').trim().split(/\s+/)[0] || 'there'}
               </div>
             )}
             <Link
               href={`/${store.slug}/bag`}
-              className="flex items-center gap-2 text-sm text-gray-500 hover:text-black"
+              className="flex items-center gap-2 text-sm text-gray-500 hover:text-black dark:hover:text-white"
             >
               <ShoppingBag size={18} />
               <span>Back to Bag</span>
@@ -455,15 +515,19 @@ export default function CheckoutPage() {
           {/* Checkout Form */}
           <div className="lg:col-span-2 space-y-12">
             {!isAuthenticated && (
-              <div className="bg-gray-50 dark:bg-zinc-900 rounded-2xl p-6 border border-gray-100 dark:border-white/5 flex items-center justify-between">
+              <div className="bg-gray-50 dark:bg-zinc-900 rounded-2xl p-6 border border-gray-100 dark:border-white/5 flex flex-wrap gap-4 items-center justify-between">
                 <div>
                   <h3 className="font-bold mb-1">Faster Checkout</h3>
-                  <p className="text-sm text-gray-500">
+                  <p className="text-sm text-gray-500 dark:text-gray-400">
                     Verify your email to save your details and track orders.
                   </p>
                 </div>
                 <Button
-                  onClick={() => setShowOtpModal(true)}
+                  type="button"
+                  onClick={() => {
+                    setPendingOrderAfterAuth(false);
+                    setShowOtpModal(true);
+                  }}
                   variant="outline"
                   className="rounded-full px-8"
                 >
@@ -475,11 +539,11 @@ export default function CheckoutPage() {
             <section>
               <h2 className="text-2xl font-semibold mb-8">How would you like to get your order?</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="border-2 border-black p-6 rounded-xl flex items-center gap-4">
+                <div className="border-2 border-black dark:border-white p-6 rounded-xl flex items-center gap-4">
                   <Truck className="w-8 h-8" />
                   <div>
                     <span className="font-bold block">Deliver It</span>
-                    <span className="text-sm text-gray-500">To your address</span>
+                    <span className="text-sm text-gray-500 dark:text-gray-400">To your address</span>
                   </div>
                 </div>
               </div>
@@ -494,13 +558,25 @@ export default function CheckoutPage() {
                     <select
                       value={selectedAddressId}
                       onChange={(event) => {
-                        const address = savedAddresses.find(
-                          (item) => item._id === event.target.value
-                        );
+                        const value = event.target.value;
+                        if (!value) {
+                          setSelectedAddressId('');
+                          setFormData((current) => ({
+                            ...current,
+                            address: '',
+                            address2: '',
+                            city: '',
+                            pincode: '',
+                            state: '',
+                          }));
+                          return;
+                        }
+                        const address = savedAddresses.find((item) => item._id === value);
                         if (address) applySavedAddress(address);
                       }}
                       className="w-full rounded-md border border-gray-300 bg-transparent p-4 dark:border-white/20 dark:bg-black dark:text-white"
                     >
+                      <option value="">Enter a new address</option>
                       {savedAddresses.map((address, index) => (
                         <option key={address._id || index} value={address._id || ''}>
                           {address.isDefault ? 'Default: ' : ''}
@@ -624,23 +700,25 @@ export default function CheckoutPage() {
                 </div>
 
                 <h2 className="text-2xl font-semibold mt-12 mb-8">Payment Method</h2>
-                <div className="space-y-4">
-                  {chaiOnlineEnabled && (
+                <div role="radiogroup" aria-label="Payment method" className="space-y-4">
+                  {onlinePaymentsEnabled && (
                     <div
                       role="radio"
                       aria-checked={paymentMethod === 'razorpay'}
                       tabIndex={0}
                       onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ')
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
                           setPaymentMethod('razorpay');
+                        }
                       }}
                       onClick={() => setPaymentMethod('razorpay')}
-                      className={`p-6 border-2 rounded-xl cursor-pointer transition-all flex items-center gap-4 ${paymentMethod === 'razorpay' ? 'border-black dark:border-white bg-black/5' : 'border-gray-200 dark:border-white/10'}`}
+                      className={`p-6 border-2 rounded-xl cursor-pointer transition-all flex items-center gap-4 ${paymentMethod === 'razorpay' ? 'border-black dark:border-white bg-black/5 dark:bg-white/10' : 'border-gray-200 dark:border-white/10'}`}
                     >
                       <CreditCard className="w-6 h-6" />
                       <div className="flex-1">
                         <span className="font-bold block">Online Payment</span>
-                        <span className="text-sm text-gray-500">
+                        <span className="text-sm text-gray-500 dark:text-gray-400">
                           Razorpay (Cards, UPI, Netbanking)
                         </span>
                       </div>
@@ -649,34 +727,43 @@ export default function CheckoutPage() {
                       )}
                     </div>
                   )}
-                  {!chaiOnlineEnabled && (
-                    <p className="text-sm text-gray-600">
+                  {!onlinePaymentsEnabled && codEnabled && (
+                    <p className="text-sm text-gray-600 dark:text-gray-400">
                       Online payments are coming soon. Pay when your order arrives with cash on
                       delivery.
                     </p>
                   )}
 
-                  {settings.codEnabled && (
+                  {codEnabled && (
                     <div
                       role="radio"
                       aria-checked={paymentMethod === 'cod'}
                       tabIndex={0}
                       onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') setPaymentMethod('cod');
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          setPaymentMethod('cod');
+                        }
                       }}
                       onClick={() => setPaymentMethod('cod')}
-                      className={`p-6 border-2 rounded-xl cursor-pointer transition-all flex items-center gap-4 ${paymentMethod === 'cod' ? 'border-black dark:border-white bg-black/5' : 'border-gray-200 dark:border-white/10'}`}
+                      className={`p-6 border-2 rounded-xl cursor-pointer transition-all flex items-center gap-4 ${paymentMethod === 'cod' ? 'border-black dark:border-white bg-black/5 dark:bg-white/10' : 'border-gray-200 dark:border-white/10'}`}
                     >
                       <ShoppingBag className="w-6 h-6" />
                       <div className="flex-1">
                         <span className="font-bold block">Cash on Delivery</span>
-                        <span className="text-sm text-gray-500">
+                        <span className="text-sm text-gray-500 dark:text-gray-400">
                           Pay when you receive your order
                         </span>
                       </div>
                       {paymentMethod === 'cod' && (
                         <div className="w-4 h-4 bg-black dark:bg-white rounded-full" />
                       )}
+                    </div>
+                  )}
+
+                  {!hasAnyPaymentMethod && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                      Online payments and Cash on Delivery are currently disabled for this store. Please contact support to place an order.
                     </div>
                   )}
                 </div>
@@ -697,7 +784,7 @@ export default function CheckoutPage() {
                   .
                 </p>
                 <Button
-                  disabled={loading}
+                  disabled={loading || !hasAnyPaymentMethod}
                   type="submit"
                   className="w-full py-8 mt-12 rounded-full text-lg font-bold"
                 >
@@ -771,7 +858,7 @@ export default function CheckoutPage() {
               <div className="pt-8 border-t border-gray-100 dark:border-white/10 flex items-center gap-2 text-xs text-gray-400">
                 <Lock size={14} />
                 <p>
-                  {chaiOnlineEnabled ? (
+                  {onlinePaymentsEnabled ? (
                     <>Online payments are completed in Razorpay&apos;s secure checkout.</>
                   ) : (
                     'Pay on delivery when your order arrives.'

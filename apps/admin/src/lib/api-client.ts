@@ -15,9 +15,17 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      // Session expired - redirect to login
-      if (typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
-        window.location.href = '/login';
+      // Session expired - redirect to login (never interrupt public auth or platform routes)
+      if (typeof window !== 'undefined') {
+        const path = window.location.pathname;
+        if (
+          path !== '/' &&
+          !path.startsWith('/login') &&
+          !path.startsWith('/signup') &&
+          !path.startsWith('/platform')
+        ) {
+          window.location.href = '/login';
+        }
       }
     }
     return Promise.reject(error);

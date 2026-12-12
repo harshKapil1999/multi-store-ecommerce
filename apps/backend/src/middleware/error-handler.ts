@@ -15,7 +15,16 @@ export const errorHandler = (
   const message = databaseError.code === 11000 ? 'This record already exists.'
     : statusCode >= 500 ? 'The service is temporarily unavailable. Please try again.'
     : statusCode === 400 && !(err instanceof AppError) ? 'Invalid request data.' : err.message;
-  if (statusCode >= 500) console.error('Request failed', { name: err.name, statusCode });
+  if (statusCode >= 500) {
+    console.error('Request failed', {
+      name: err.name,
+      statusCode,
+      code: databaseError.code,
+      method: req.method,
+      path: req.path,
+      message: err.message,
+    });
+  }
   res.status(statusCode).json({ success: false, message, error: message });
 
 };

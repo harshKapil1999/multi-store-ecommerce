@@ -1,8 +1,11 @@
 import { Pagination } from '@/components/shop/Pagination';
 import Link from 'next/link';
+import Image from 'next/image';
+import { notFound } from 'next/navigation';
 import { Search, ArrowLeft } from 'lucide-react';
-import type { Product, Store } from '@repo/types';
+import type { Product } from '@repo/types';
 import { api } from '@/lib/api';
+import { getStore } from '@/lib/seo';
 
 type SearchPageProps = {
   params: Promise<{ storeSlug: string }>;
@@ -16,7 +19,10 @@ export default async function SearchPage({ params, searchParams }: SearchPagePro
   const [{ storeSlug }, queryParams] = await Promise.all([params, searchParams]);
   const query = String(queryParams.q || '').trim();
   const page = Math.max(1, Number(queryParams.page) || 1);
-  const store = await api.get<Store>(`/stores/slug/${storeSlug}`);
+  const store = await getStore(storeSlug).catch((error) => {
+    if (error.status === 404 || error.status === 403) notFound();
+    throw error;
+  });
 
   let result = { data: [] as Product[], total: 0, totalPages: 0 };
   if (query) {
@@ -58,8 +64,16 @@ export default async function SearchPage({ params, searchParams }: SearchPagePro
               <div className="grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-3 lg:grid-cols-4">
                 {result.data.map((product) => (
                   <Link key={product._id} href={`/${storeSlug}/product/${product.slug}`} className="group">
-                    <div className="aspect-square overflow-hidden bg-gray-100 dark:bg-zinc-900">
-                      <img src={product.featuredImage} alt={product.name} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                    <div className="relative aspect-square overflow-hidden bg-gray-100 dark:bg-zinc-900">
+                      {product.featuredImage && (
+                        <Image
+                          src={product.featuredImage}
+                          alt={product.name}
+                          fill
+                          sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                          className="object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
+                      )}
                     </div>
                     <h2 className="mt-4 font-semibold">{product.name}</h2>
                     <p className="mt-1 text-sm text-gray-500">₹{product.sellingPrice.toLocaleString('en-IN')}</p>

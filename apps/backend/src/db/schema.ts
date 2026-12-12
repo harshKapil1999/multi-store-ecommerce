@@ -78,6 +78,7 @@ export const CategoryTable = pgTable(
     index('category_idx_4').on(t.order),
     index('category_idx_5').on(t.isActive),
     uniqueIndex('category_idx_6').on(t.storeId, t.slug),
+    index('category_store_active_order_idx').on(t.storeId, t.isActive, t.order),
   ]
 );
 
@@ -104,6 +105,7 @@ export const NewsletterSubscriberTable = pgTable(
   (t) => [
     index('newsletter_subscriber_idx_0').on(t.storeId),
     uniqueIndex('newsletter_subscriber_idx_1').on(t.storeId, t.email),
+    index('newsletter_store_created_idx').on(t.storeId, t.createdAt.desc()),
     check('newsletter_subscriber_status_enum', sql`${t.status} in ('subscribed', 'unsubscribed')`),
   ]
 );
@@ -159,6 +161,10 @@ export const OrderTable = pgTable(
     index('order_customer_email_idx').on(sql`lower(${t.customer}->>'email')`),
     index('order_customer_user_idx').on(sql`(${t.customer}->>'userId')`),
     index('order_store_created_idx').on(t.storeId, t.createdAt),
+    index('order_store_created_desc_idx').on(t.storeId, t.createdAt.desc()),
+    index('order_store_status_created_idx').on(t.storeId, t.status, t.createdAt.desc()),
+    index('order_store_inventory_status_idx').on(t.storeId, t.inventoryStatus),
+    index('order_store_customer_email_idx').on(t.storeId, sql`lower(${t.customer}->>'email')`),
     check(
       'order_inventoryStatus_enum',
       sql`${t.inventoryStatus} in ('uncommitted', 'committed', 'released', 'review')`
@@ -229,6 +235,7 @@ export const PageTable = pgTable(
     uniqueIndex('page_one_home_per_store')
       .on(t.storeId)
       .where(sql`${t.isHomePage} = true`),
+    index('page_store_published_home_idx').on(t.storeId, t.isPublished, t.isHomePage, t.createdAt.desc()),
   ]
 );
 
@@ -325,6 +332,10 @@ export const StoreTable = pgTable(
       .on(t.owner)
       .where(sql`${t.owner} IS NOT NULL`),
     index('store_idx_3').on(t.isActive),
+    index('store_search_idx').using(
+      'gin',
+      sql`to_tsvector('simple', coalesce(${t.name}, '') || ' ' || coalesce(${t.description}, ''))`
+    ),
   ]
 );
 
@@ -366,6 +377,8 @@ export const TransactionTable = pgTable(
     uniqueIndex('transaction_idx_2').on(t.razorpayOrderId),
     index('transaction_idx_3').on(t.razorpayPaymentId),
     index('transaction_idx_4').on(t.status),
+    index('transaction_store_created_idx').on(t.storeId, t.createdAt.desc()),
+    index('transaction_store_status_created_idx').on(t.storeId, t.status, t.createdAt.desc()),
     check(
       'transaction_status_enum',
       sql`${t.status} in ('created', 'authorized', 'captured', 'failed', 'refunded')`
@@ -403,6 +416,9 @@ export const ProductVariantTable = pgTable(
     productId: text('productId')
       .notNull()
       .references(() => ProductTable._id),
+    storeId: text('storeId')
+      .notNull()
+      .references(() => StoreTable._id),
     name: text('name').notNull(),
     sku: text('sku').notNull(),
     price: numeric('price', { precision: 12, scale: 2, mode: 'number' }).notNull(),
@@ -424,8 +440,8 @@ export const ProductVariantTable = pgTable(
   },
   (t) => [
     index('product_variant_idx_0').on(t.productId),
-    uniqueIndex('product_variant_idx_1').on(t.sku),
-    index('product_variant_idx_2').on(t.productId, t.attributes),
+    uniqueIndex('product_variant_store_sku_idx').on(t.storeId, t.sku),
+    index('product_variant_product_active_idx').on(t.productId, t.isActive),
     index('product_variant_pack_price_idx')
       .on(t.productId, sql`(${t.attributes}->>'Pack weight')`, t.price)
       .where(sql`${t.isActive} = true`),

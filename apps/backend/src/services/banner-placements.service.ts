@@ -11,8 +11,10 @@ export interface BannerPlacements {
 const contains = (sections: HomeSectionConfig[] | undefined, id: string) =>
   sections?.some((section) => section.billboardIds?.includes(id)) || false;
 export async function bannerPlacementContext(storeId: string) {
-  const store = await Store.findById(storeId);
-  const categories = await Category.find({ storeId });
+  const [store, categories] = await Promise.all([
+    Store.findById(storeId).select('homeSections catalogSections homeBillboards').lean(),
+    Category.find({ storeId }).select('_id pageSections billboards').lean(),
+  ]);
   return (id: string): BannerPlacements => ({
     home:
       contains(store?.homeSections, id) ||

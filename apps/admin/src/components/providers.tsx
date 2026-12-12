@@ -28,7 +28,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
           <StoreProvider>
             <ToastProvider />
             {children}
-            <ReactQueryDevtools initialIsOpen={false} />
+            {process.env.NODE_ENV === 'development' && <ReactQueryDevtools initialIsOpen={false} />}
           </StoreProvider>
         </AuthProvider>
       </ThemeProvider>

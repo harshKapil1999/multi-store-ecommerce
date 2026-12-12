@@ -1,5 +1,6 @@
 import { shippingWebhook } from './controllers/shipping.controller';
 import express, { Application } from 'express';
+import zlib from 'node:zlib';
 import cors from 'cors';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
@@ -93,7 +94,7 @@ app.use(
   express.json({
     limit: '1mb',
     verify: (req, _res, buffer) => {
-      if (req.url?.split('?')[0] === '/api/v1/payment/webhook') {
+      if (/^\/api\/v1\/payment\/webhook\/?$/.test(req.url?.split('?')[0] || '')) {
         (req as express.Request & { rawBody?: string }).rawBody = buffer.toString('utf8');
       }
     },
@@ -101,6 +102,52 @@ app.use(
 );
 app.use(express.urlencoded({ extended: false, limit: '64kb', parameterLimit: 100 }));
 app.use(cookieParser());
+// Lightweight built-in gzip/brotli compression for larger JSON responses (>1KB)
+app.use((req, res, next) => {
+  const accept = String(req.headers['accept-encoding'] || '');
+  const encoding = /\bbr\b/i.test(accept) ? 'br' : /\bgzip\b/i.test(accept) ? 'gzip' : null;
+  if (!encoding) return next();
+  const originalSend = res.send.bind(res);
+  res.send = ((body?: any) => {
+    if (
+      res.headersSent ||
+      res.getHeader('Content-Encoding') ||
+      res.statusCode === 204 ||
+      res.statusCode === 304 ||
+      body === undefined ||
+      body === null
+    ) {
+      return originalSend(body);
+    }
+    const contentType = String(res.getHeader('Content-Type') || '');
+    const buf = Buffer.isBuffer(body)
+      ? body
+      : typeof body === 'string'
+        ? Buffer.from(body)
+        : Buffer.from(JSON.stringify(body));
+    if (
+      buf.byteLength < 1024 ||
+      (contentType && !/json|text|javascript|xml|svg/i.test(contentType))
+    ) {
+      return originalSend(body);
+    }
+    try {
+      const compressed =
+        encoding === 'br'
+          ? zlib.brotliCompressSync(buf, {
+              params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
+            })
+          : zlib.gzipSync(buf, { level: 6 });
+      res.setHeader('Content-Encoding', encoding);
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Length', String(compressed.byteLength));
+      return originalSend(compressed);
+    } catch {
+      return originalSend(body);
+    }
+  }) as express.Response['send'];
+  next();
+});
 app.use(
   morgan(':method :url :status :response-time ms', {
     skip: (req) => /users|orders|customers|transactions|payment/.test(req.originalUrl),
@@ -110,7 +157,13 @@ app.use('/api/v1', (_req, res, next) => {
   res.setHeader('Cache-Control', 'private, no-store');
   next();
 });
-app.use('/api/v1', apiRateLimit);
+app.use('/api/v1', (req, res, next) => {
+  // Never throttle authenticated payment/shipping provider webhooks.
+  if (req.method === 'POST' && /^\/(?:payment\/webhook|delivery\/events)\/?$/.test(req.path)) {
+    return next();
+  }
+  return apiRateLimit(req, res, next);
+});
 
 // Routes
 app.get('/', (req, res) => {
@@ -201,6 +254,9 @@ async function startServer() {
   const server = app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });
+  // Keep alive longer than standard reverse proxy / load balancer 60s idle timeouts to avoid 502s.
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
 
   const shutdown = (signal: string) => {
     console.log(`${signal} received; draining HTTP requests.`);

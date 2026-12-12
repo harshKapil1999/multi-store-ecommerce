@@ -13,27 +13,37 @@ interface ProductViewProps {
 }
 
 export function ProductView({ product, variants, categoryName, initialPackSize }: ProductViewProps) {
-  const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(() => variants.find(v => v.isActive && v.attributes['Pack weight'] === initialPackSize) || variants.find(v => v.isActive && v.stock > 0) || variants.find(v => v.isActive) || null);
+  const activeVariants = variants.filter((variant) => variant.isActive !== false);
+  const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(
+    () =>
+      activeVariants.find((v) => v.attributes['Pack weight'] === initialPackSize) ||
+      activeVariants.find((v) => v.stock > 0) ||
+      activeVariants[0] ||
+      null
+  );
 
   // Determine active images: Variant images -> Product featured + gallery
   const sortedProductMedia = [...(product.mediaGallery || [])].sort((a, b) => a.order - b.order);
-  const activeFeaturedImage = (selectedVariant && selectedVariant.images && selectedVariant.images.length > 0)
-    ? selectedVariant.images[selectedVariant.featuredImageIndex || 0] || selectedVariant.images[0]
-    : product.featuredImage;
+  const activeFeaturedImage =
+    selectedVariant && selectedVariant.images && selectedVariant.images.length > 0
+      ? selectedVariant.images[selectedVariant.featuredImageIndex || 0] || selectedVariant.images[0]
+      : product.featuredImage;
 
-  const activeMediaGallery = (selectedVariant && selectedVariant.images && selectedVariant.images.length > 0)
-    ? selectedVariant.images.map(url => ({ url, type: 'image' })) as any
-    : sortedProductMedia;
+  const activeMediaGallery =
+    selectedVariant && selectedVariant.images && selectedVariant.images.length > 0
+      ? (selectedVariant.images.map((url) => ({ url, type: 'image' })) as any)
+      : sortedProductMedia;
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-12 lg:gap-20">
-      <ImageGallery productName={product.name}
+      <ImageGallery
+        productName={product.name}
         featuredImage={activeFeaturedImage}
         mediaGallery={activeMediaGallery}
       />
       <ProductInfo
         product={product}
-        variants={variants}
+        variants={activeVariants}
         categoryName={categoryName}
         selectedVariant={selectedVariant}
         onVariantSelect={setSelectedVariant}

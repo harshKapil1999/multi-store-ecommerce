@@ -46,7 +46,13 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
         redirect: 'manual',
       }
     );
-    const payload = await response.json();
+    const rawText = await response.text();
+    let payload: any = null;
+    try {
+      payload = rawText ? JSON.parse(rawText) : {};
+    } catch {
+      payload = { message: rawText || 'Unexpected platform response' };
+    }
     if (login && response.ok) {
       const result = NextResponse.json({
         success: true,

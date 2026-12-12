@@ -4,6 +4,14 @@ import { HeroCarousel } from '@/components/home/HeroCarousel';
 import { ProductSpotlight } from '@/components/home/ProductSpotlight';
 import Link from 'next/link';
 
+function sanitizePageHtml(raw: string): string {
+  return raw
+    .replace(/<(script|style|iframe|object|embed|applet|form|input|textarea|select|button|meta|link|base)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(script|style|iframe|object|embed|applet|form|input|textarea|select|button|meta|link|base)\b[^>]*\/?>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\s(href|src|action|xlink:href)\s*=\s*(?:"\s*(?:javascript|vbscript|data):[^"]*"|'\s*(?:javascript|vbscript|data):[^']*'|[^\s>]*(?:javascript|vbscript|data):[^\s>]*)/gi, ' $1="#"');
+}
+
 async function loadSection(store: Store, section: PageSection) {
   if (!section.isVisible) return { section };
 
@@ -118,7 +126,9 @@ export async function PublishedPageContent({ store, page }: { store: Store; page
               )}
               <div
                 className="store-page-content"
-                dangerouslySetInnerHTML={{ __html: section.content || section.html || '' }}
+                dangerouslySetInnerHTML={{
+                  __html: sanitizePageHtml(section.content || section.html || ''),
+                }}
               />
             </section>
           );

@@ -78,28 +78,50 @@ router.get('/me', (req: PlatformRequest, res) => {
 });
 router.get('/stores', async (_req, res, next) => {
   try {
-    const stores = await Store.find({}).sort({ createdAt: -1 });
-    const owners = await User.find({
-      _id: { $in: stores.map((store) => store.owner).filter(Boolean) },
-    }).select('email name');
+    const stores = await Store.find({})
+      .select('_id owner name slug isActive platformSuspended createdAt')
+      .sort({ createdAt: -1 })
+      .lean();
+    const ownerIds = [...new Set(stores.map((store) => store.owner).filter(Boolean))] as string[];
+    const owners = ownerIds.length
+      ? await User.find({ _id: { $in: ownerIds } }).select('_id email name').lean()
+      : [];
+    const ownerMap = new Map(owners.map((owner) => [String(owner._id), owner]));
     const client = await platformDatabase().connect();
     try {
       await client.query('BEGIN');
-      for (const store of stores) {
-        const owner = owners.find((owner) => owner._id === store.owner);
+      if (stores.length > 0) {
+        const storeIds: string[] = [];
+        const storeOwnerIds: (string | null)[] = [];
+        const ownerEmails: (string | null)[] = [];
+        const ownerNames: (string | null)[] = [];
+        const names: string[] = [];
+        const slugs: string[] = [];
+        const actives: boolean[] = [];
+        const createdAts: Date[] = [];
+        for (const store of stores) {
+          const owner = store.owner ? ownerMap.get(String(store.owner)) : undefined;
+          storeIds.push(String(store._id));
+          storeOwnerIds.push(store.owner || null);
+          ownerEmails.push(owner?.email || null);
+          ownerNames.push(owner?.name || null);
+          names.push(store.name);
+          slugs.push(store.slug);
+          actives.push(Boolean(store.isActive && !store.platformSuspended));
+          createdAts.push(new Date(store.createdAt));
+        }
         await client.query(
-          `INSERT INTO platform_store (store_id,owner_id,owner_email,owner_name,name,slug,active,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-          ON CONFLICT(store_id) DO UPDATE SET owner_id=excluded.owner_id,owner_email=excluded.owner_email,owner_name=excluded.owner_name,name=excluded.name,slug=excluded.slug,active=excluded.active,synced_at=now()`,
-          [
-            store._id,
-            store.owner || null,
-            owner?.email || null,
-            owner?.name || null,
-            store.name,
-            store.slug,
-            store.isActive && !store.platformSuspended,
-            store.createdAt,
-          ]
+          `INSERT INTO platform_store (store_id,owner_id,owner_email,owner_name,name,slug,active,created_at)
+           SELECT * FROM unnest($1::text[],$2::text[],$3::text[],$4::text[],$5::text[],$6::text[],$7::boolean[],$8::timestamptz[])
+           ON CONFLICT(store_id) DO UPDATE SET
+             owner_id=excluded.owner_id,
+             owner_email=excluded.owner_email,
+             owner_name=excluded.owner_name,
+             name=excluded.name,
+             slug=excluded.slug,
+             active=excluded.active,
+             synced_at=now()`,
+          [storeIds, storeOwnerIds, ownerEmails, ownerNames, names, slugs, actives, createdAts]
         );
       }
       await client.query('DELETE FROM platform_store WHERE NOT (store_id = ANY($1::text[]))', [
@@ -137,7 +159,7 @@ router.patch('/stores/:id', async (req: PlatformRequest, res, next) => {
     if (!store) throw new AppError('Store not found', 404);
     await platformDatabase().query(
       'UPDATE platform_store SET active=$1, synced_at=now() WHERE store_id=$2',
-      [isActive, req.params.id]
+      [Boolean(store.isActive && isActive), req.params.id]
     );
     await platformDatabase().query(
       'INSERT INTO platform_audit (administrator_id, action, store_id) VALUES ($1,$2,$3)',

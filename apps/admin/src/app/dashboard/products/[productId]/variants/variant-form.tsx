@@ -14,9 +14,9 @@ import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 const variantSchema = z.object({
   name: z.string().min(1, 'Name is required'),
   sku: z.string().min(1, 'SKU is required'),
-  price: z.coerce.number().positive('Price must be positive'),
-  compareAtPrice: z.coerce.number().nonnegative().optional(),
-  stock: z.coerce.number().nonnegative('Stock must be non-negative'),
+  price: z.coerce.number().positive('Price must be greater than 0'),
+  compareAtPrice: z.coerce.number().nonnegative('Compare-at price cannot be negative').optional(),
+  stock: z.coerce.number().int('Stock must be a whole number').nonnegative('Stock must be non-negative'),
   attributes: z.record(z.string(), z.string().min(1, 'Attribute value is required')),
   images: z.array(z.string()).default([]),
   featuredImageIndex: z.number().nonnegative().default(0),
@@ -96,7 +96,7 @@ export function VariantForm({
       onSuccess();
     },
     onError: (error: any) => {
-      toast.error(error.message || 'Failed to save variant');
+      toast.error(error.response?.data?.message || error.message || 'Failed to save variant');
     },
   });
 
@@ -130,6 +130,8 @@ export function VariantForm({
           {variant ? 'Edit Variant' : 'Create New Variant'}
         </h3>
         <button
+          type="button"
+          aria-label="Close variant form"
           onClick={onClose}
           className="p-1 hover:bg-gray-200 dark:hover:bg-gray-800 rounded-md"
         >

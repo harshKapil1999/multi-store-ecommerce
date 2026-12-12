@@ -23,7 +23,8 @@ export function pageMetadata(
   title: string,
   description: string,
   path: string,
-  image?: string
+  image?: string,
+  siteName = 'Crabtile'
 ): Metadata {
   const url = absoluteUrl(path);
   return {
@@ -34,12 +35,12 @@ export function pageMetadata(
       title,
       description: plainText(description).slice(0, 180),
       url,
-      siteName: 'Crabtile',
+      siteName,
       locale: 'en_IN',
       type: 'website',
       ...(image
         ? { images: [{ url: image, alt: title }] }
-        : { images: [{ url: absoluteUrl('/opengraph-image'), alt: 'Crabtile' }] }),
+        : { images: [{ url: absoluteUrl('/opengraph-image'), alt: siteName }] }),
     },
     twitter: {
       card: 'summary_large_image',

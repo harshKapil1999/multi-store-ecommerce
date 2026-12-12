@@ -159,9 +159,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--tea);
+  background: var(--tea, #173e35);
   color: white;
-  border: 1px solid var(--tea);
+  border: 1px solid var(--tea, #173e35);
   padding: 16px 28px;
   font-size: 14px;
   transition: background 0.2s;
@@ -171,9 +171,9 @@
   background: #255349;
 }
 .chai-button-light {
-  background: var(--paper);
-  border-color: var(--paper);
-  color: var(--tea);
+  background: var(--paper, #f7f4ec);
+  border-color: var(--paper, #f7f4ec);
+  color: var(--tea, #173e35);
 }
 .chai-button-light:hover {
   background: #e5ddcc;
@@ -330,7 +330,7 @@
   align-self: center;
 }
 .chai-story-copy > .chai-eyebrow {
-  color: var(--copper);
+  color: var(--copper, #a55d36);
 }
 .chai-story-copy p:not(.chai-eyebrow) {
   font-size: 16px;
@@ -353,11 +353,11 @@
   font-size: 42px;
 }
 .chai-brewing h2 em {
-  color: var(--copper);
+  color: var(--copper, #a55d36);
 }
 .chai-brew-step > span {
   display: block;
-  color: var(--copper);
+  color: var(--copper, #a55d36);
   font-family: Georgia, serif;
   font-size: 32px;
   border-bottom: 1px solid #173e3525;
@@ -432,33 +432,37 @@
   font-size: 11px;
   color: #abbcaf;
 }
-.chai-store main .bg-white,
-.chai-store main .dark\:bg-black,
-.chai-store main .dark\:bg-zinc-950 {
+.chai-store main .bg-white {
   background-color: var(--paper) !important;
 }
 .chai-store main .text-black,
 .chai-store main .text-gray-950,
-.chai-store main .text-gray-900,
-.chai-store main .dark\:text-white {
+.chai-store main .text-gray-900 {
   color: var(--ink) !important;
 }
-.chai-store main .dark\:text-gray-300,
-.chai-store main .dark\:text-gray-400 {
+.dark .chai-store main .dark\:bg-black,
+.dark .chai-store main .dark\:bg-zinc-950 {
+  background-color: var(--paper) !important;
+}
+.dark .chai-store main .dark\:text-white {
+  color: var(--ink) !important;
+}
+.dark .chai-store main .dark\:text-gray-300,
+.dark .chai-store main .dark\:text-gray-400 {
   color: #526957 !important;
 }
-.chai-store main .dark\:bg-zinc-900 {
+.dark .chai-store main .dark\:bg-zinc-900 {
   background-color: #e8ecdf !important;
 }
-.chai-store main .dark\:border-zinc-700,
-.chai-store main .dark\:border-white\/10 {
+.dark .chai-store main .dark\:border-zinc-700,
+.dark .chai-store main .dark\:border-white\/10 {
   border-color: #173e3526 !important;
 }
-.chai-store main .dark\:bg-white {
+.dark .chai-store main .dark\:bg-white {
   background-color: var(--tea) !important;
   color: white !important;
 }
-.chai-store main .dark\:text-black {
+.dark .chai-store main .dark\:text-black {
   color: white !important;
 }
 .chai-store main h1 {
@@ -480,7 +484,7 @@
 .chai-store main .rounded-full {
   border-radius: 3px;
 }
-.chai-store main .dark\:bg-white\/10 {
+.dark .chai-store main .dark\:bg-white\/10 {
   background-color: #173e3512 !important;
 }
 @media (min-width: 1500px) {
@@ -679,7 +683,7 @@
 .chai-newsletter button svg {
   display: none;
 }
-.chai-store main .dark\:bg-white button {
+.dark .chai-store main .dark\:bg-white button {
   color: white !important;
 }
 @media (max-width: 760px) {

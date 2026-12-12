@@ -7,7 +7,7 @@ export function getDB() {
   if (!database) {
     const connectionString = process.env.DATABASE_URL || process.env.DATABASE_CONNECTION_STRING;
     if (!connectionString) throw new Error('DATABASE_URL or DATABASE_CONNECTION_STRING is required');
-    pool = new Pool({ connectionString, max: Number(process.env.DATABASE_POOL_MAX || 5), min: 0,
+    pool = new Pool({ connectionString, max: Number(process.env.DATABASE_POOL_MAX || 12), min: 0,
       idleTimeoutMillis: 10_000, connectionTimeoutMillis: 15_000, allowExitOnIdle: true });
     pool.on('error', () => console.error('Idle PostgreSQL connection closed'));
     database = drizzle(pool);

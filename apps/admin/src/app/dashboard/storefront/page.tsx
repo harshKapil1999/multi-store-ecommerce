@@ -1,5 +1,6 @@
 'use client';
 import { useState, Suspense } from 'react';
+import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { BillboardSelect } from '@/components/BillboardSelect';
 import { defaultCatalogSections } from '@repo/types';
@@ -50,7 +51,7 @@ function PageEditor() {
     return <p>Category not found in your store.</p>;
   return (
     <Editor
-      key={`${store._id}-${target}-${category?.updatedAt || store.updatedAt}`}
+      key={`${store._id}-${target}`}
       store={store}
       target={target}
       category={category}
@@ -74,7 +75,7 @@ function Editor({
   const categoryUpdate = useUpdateCategory(store._id, category?._id || '');
   const update = category ? categoryUpdate : storeUpdate;
   const { data: products } = useProducts(store._id, { limit: 100 });
-  const { data: categories } = useCategories(store._id);
+  const [productFilter, setProductFilter] = useState('');
   const initialSections = category
     ? (category.pageSections ??
       defaultCatalogSections(
@@ -128,11 +129,31 @@ function Editor({
   }
   return (
     <form
+      noValidate
       className="merchant-editor"
       onChange={() => setDirty(true)}
       onSubmit={async (event) => {
         event.preventDefault();
         setError('');
+        const emptySection = sections.find((section) => !section.title.trim());
+        if (emptySection) {
+          setError('Every section needs a title before saving.');
+          return;
+        }
+        const emptyItemSection = sections.find(
+          (section) =>
+            ['values', 'steps'].includes(section.type) &&
+            (section.items || []).some((item) => !item.title.trim())
+        );
+        if (emptyItemSection) {
+          setError(`Add a heading for every card in "${emptyItemSection.title}" before saving.`);
+          return;
+        }
+        if (target === 'home' && !name.trim()) {
+          setError('Store name cannot be empty.');
+          setTab('Brand & announcement');
+          return;
+        }
         try {
           const ordered = sections.map((section, order) => ({ ...section, order }));
           if (category) await categoryUpdate.mutateAsync({ pageSections: ordered });
@@ -508,30 +529,47 @@ function Editor({
                       <fieldset className="merchant-picker">
                         <legend>Choose products</legend>
                         <small>Leave all unchecked to choose products automatically.</small>
-                        {products?.data?.map((product: any) => (
-                          <label key={product._id}>
-                            <input
-                              type="checkbox"
-                              checked={section.productIds?.includes(product._id) || false}
-                              onChange={() => toggleSelection(index, 'productIds', product._id)}
-                            />
-                            {product.name}
-                          </label>
-                        ))}
+                        <input
+                          type="search"
+                          placeholder="Filter products..."
+                          value={productFilter}
+                          onChange={(e) => {
+                            e.stopPropagation();
+                            setProductFilter(e.target.value);
+                          }}
+                        />
+                        {(products?.data || [])
+                          .filter((product: any) =>
+                            !productFilter.trim()
+                              ? true
+                              : String(product.name || '')
+                                  .toLowerCase()
+                                  .includes(productFilter.trim().toLowerCase())
+                          )
+                          .map((product: any) => (
+                            <label key={product._id}>
+                              <input
+                                type="checkbox"
+                                checked={section.productIds?.includes(product._id) || false}
+                                onChange={() => toggleSelection(index, 'productIds', product._id)}
+                              />
+                              {product.name}
+                            </label>
+                          ))}
                       </fieldset>
                     </>
                   )}
                   {['featured_categories', 'category_collection'].includes(section.type) && (
                     <fieldset className="merchant-picker">
                       <legend>Choose collections</legend>
-                      {categories?.data?.map((category: any) => (
-                        <label key={category._id}>
+                      {categoryOptions.map((cat) => (
+                        <label key={cat._id}>
                           <input
                             type="checkbox"
-                            checked={section.categoryIds?.includes(category._id) || false}
-                            onChange={() => toggleSelection(index, 'categoryIds', category._id)}
+                            checked={section.categoryIds?.includes(cat._id) || false}
+                            onChange={() => toggleSelection(index, 'categoryIds', cat._id)}
                           />
-                          {category.name}
+                          {cat.name}
                         </label>
                       ))}
                     </fieldset>
@@ -599,7 +637,7 @@ function Editor({
             <p>
               Product names, photos, prices and stock come from your catalog. Edit them in Products.
             </p>
-            <a href="/dashboard/products">Open product catalog →</a>
+            <Link href="/dashboard/products">Open product catalog →</Link>
             <p>Save changes, then preview your store to see them live.</p>
           </aside>
         </div>

@@ -32,6 +32,8 @@ export async function listPackProducts(storeId: string, options: {
   packSize: string; category?: string; minPrice?: number; maxPrice?: number;
   page: number; limit: number; sortBy?: string; sortOrder?: string; search?: string;
 }) {
+  const safePage = Math.max(1, Math.floor(Number(options.page) || 1));
+  const safeLimit = Math.min(100, Math.max(1, Math.floor(Number(options.limit) || 20)));
   const predicate = sql`${scope(storeId, options.category)}
     ${options.minPrice !== undefined ? sql`AND pack.price >= ${options.minPrice}` : sql``}
     ${options.maxPrice !== undefined ? sql`AND pack.price <= ${options.maxPrice}` : sql``}
@@ -41,10 +43,10 @@ export async function listPackProducts(storeId: string, options: {
   const [rows, count] = await Promise.all([
     getDB().execute(sql`SELECT p.*, pack.price AS "catalogPrice", ${options.packSize}::text AS "catalogPackSize"
       FROM product p ${packJoin(options.packSize)} WHERE ${predicate}
-      ORDER BY ${sort} ${direction}, p."_id" ${direction} LIMIT ${options.limit} OFFSET ${(options.page - 1) * options.limit}`),
+      ORDER BY ${sort} ${direction}, p."_id" ${direction} LIMIT ${safeLimit} OFFSET ${(safePage - 1) * safeLimit}`),
     getDB().execute(sql`SELECT count(*)::int AS total FROM product p ${packJoin(options.packSize)} WHERE ${predicate}`),
   ]);
   const total = Number(count.rows[0].total);
   const data = rows.rows.map((p: any) => ({ ...p, sellingPrice: Number(p.sellingPrice), mrp: Number(p.mrp), catalogPrice: Number(p.catalogPrice) }));
-  return { data, total, page: options.page, limit: options.limit, totalPages: Math.ceil(total / options.limit) };
+  return { data, total, page: safePage, limit: safeLimit, totalPages: Math.ceil(total / safeLimit) };
 }

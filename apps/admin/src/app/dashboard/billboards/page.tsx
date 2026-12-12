@@ -71,14 +71,21 @@ export default function Banners() {
               ...(banner.placements?.catalog
                 ? [{ id: 'catalog', label: 'All products', path: `/${store?.slug}/products` }]
                 : []),
-              ...(banner.placements?.categoryIds || []).map((id) => {
-                const category = categories?.data?.find((item: { _id: string }) => item._id === id);
-                return {
-                  id,
-                  label: category?.name || 'Category',
-                  path: `/${store?.slug}/category/${category?.slug}`,
-                };
-              }),
+              ...(banner.placements?.categoryIds || [])
+                .map((id) => {
+                  const category = categories?.data?.find(
+                    (item: { _id: string }) => item._id === id
+                  );
+                  if (!category?.slug) return null;
+                  return {
+                    id,
+                    label: category.name || 'Category',
+                    path: `/${store?.slug}/category/${category.slug}`,
+                  };
+                })
+                .filter(
+                  (item): item is { id: string; label: string; path: string } => Boolean(item)
+                ),
             ];
             return (
               <article className="merchant-panel merchant-library-card" key={banner._id}>

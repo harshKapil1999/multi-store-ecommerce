@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from 'react';
 import { getShipping, DEFAULT_COMMERCE_SETTINGS } from '@repo/types';
 import { ArrowRight, Heart, ShieldCheck, Truck, X, ShoppingBag, Trash2 } from 'lucide-react';
 import { useCart } from '@/lib/cart-store';
@@ -19,6 +20,15 @@ export function CartSidebar({ isOpen, onClose }: CartSidebarProps) {
   const { items, removeItem, updateQuantity, getSubtotal, getItemCount } = useCart();
   const { addItem: addWishlistItem } = useWishlist();
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const storeItems = store ? items.filter((item) => item.storeId === store._id) : [];
@@ -35,7 +45,12 @@ export function CartSidebar({ isOpen, onClose }: CartSidebarProps) {
       />
 
       {/* Sidebar */}
-      <div className="fixed right-0 top-0 z-50 flex h-full w-full max-w-lg transform flex-col bg-white shadow-2xl transition-transform dark:bg-neutral-950">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Shopping bag"
+        className="fixed right-0 top-0 z-50 flex h-full w-full max-w-lg transform flex-col bg-white shadow-2xl transition-transform dark:bg-neutral-950"
+      >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-gray-100 p-6 dark:border-white/10">
           <div className="flex items-center gap-3">
@@ -45,6 +60,8 @@ export function CartSidebar({ isOpen, onClose }: CartSidebarProps) {
             </h2>
           </div>
           <button
+            type="button"
+            aria-label="Close bag"
             onClick={onClose}
             className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-full transition-colors"
           >
@@ -83,14 +100,32 @@ export function CartSidebar({ isOpen, onClose }: CartSidebarProps) {
                     key={`${item.productId}-${item.variantId || 'no-variant'}`}
                     className="flex gap-4 border-b border-gray-100 pb-7 last:border-b-0 dark:border-white/10"
                   >
-                    <img
-                      src={image}
-                      alt={name}
-                      className="h-28 w-28 rounded-md bg-gray-100 object-cover dark:bg-white/10"
-                    />
+                    <Link
+                      href={store && item.product?.slug ? `/${store.slug}/product/${item.product.slug}` : '#'}
+                      onClick={onClose}
+                      className="shrink-0"
+                    >
+                      <img
+                        src={image}
+                        alt={name}
+                        className="h-28 w-28 rounded-md bg-gray-100 object-cover dark:bg-white/10"
+                      />
+                    </Link>
                     <div className="flex-1">
                       <div className="flex items-start justify-between gap-3">
-                        <h3 className="font-medium leading-snug">{name}</h3>
+                        <h3 className="font-medium leading-snug">
+                          {store && item.product?.slug ? (
+                            <Link
+                              href={`/${store.slug}/product/${item.product.slug}`}
+                              onClick={onClose}
+                              className="hover:underline"
+                            >
+                              {name}
+                            </Link>
+                          ) : (
+                            name
+                          )}
+                        </h3>
                         <p className="whitespace-nowrap text-sm font-semibold">₹ {price.toLocaleString('en-IN')}</p>
                       </div>
                       {item.selectedAttributes && (

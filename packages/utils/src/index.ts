@@ -23,12 +23,24 @@ export function slugify(text: string): string {
     .replace(/-+$/, '');
 }
 
+function randomUint32(): number {
+  const buf = new Uint32Array(1);
+  globalThis.crypto.getRandomValues(buf);
+  return buf[0];
+}
+
 /**
  * Generate a random order number
  */
 export function generateOrderNumber(): string {
   const timestamp = Date.now().toString(36).toUpperCase();
-  const random = Math.random().toString(36).substring(2, 7).toUpperCase();
+  const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const bytes = new Uint8Array(6);
+  globalThis.crypto.getRandomValues(bytes);
+  let random = '';
+  for (let i = 0; i < bytes.length; i++) {
+    random += alphabet[bytes[i] % alphabet.length];
+  }
   return `ORD-${timestamp}-${random}`;
 }
 
@@ -105,9 +117,11 @@ export function debounce<T extends (...args: any[]) => any>(
  */
 export function generateRandomString(length: number = 10): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  const bytes = new Uint8Array(length);
+  globalThis.crypto.getRandomValues(bytes);
   let result = '';
   for (let i = 0; i < length; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
+    result += chars.charAt(bytes[i] % chars.length);
   }
   return result;
 }
@@ -148,7 +162,7 @@ export function createQueryString(params: Record<string, any>): string {
  * Generate a 6-digit numeric OTP
  */
 export function generateOtp(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return String(100000 + (randomUint32() % 900000));
 }
 
 /** Resolve merchant links without accepting script URLs or duplicating a store prefix. */

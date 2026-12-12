@@ -6,13 +6,12 @@ import { Card, Button } from '@/components/index';
 import Link from 'next/link';
 import { Plus, Edit, Trash2, Eye, EyeOff, Home, Loader2, ExternalLink, Files } from 'lucide-react';
 import { useState } from 'react';
-import { useStores } from '@/hooks/useStores';
-import { PAGE_TEMPLATES } from '@/lib/page-templates';
+import { toast } from 'sonner';
+import { buildStorePageTemplates } from '@/lib/page-templates';
 
 export default function PagesPage() {
-  const { selectedStoreId } = useSelectedStore();
-  const { data: pagesData, isLoading } = usePages(selectedStoreId || '');
-  const { data: storesData } = useStores(1, 100);
+  const { store: selectedStore, selectedStoreId } = useSelectedStore();
+  const { data: pagesData, isLoading, error, refetch } = usePages(selectedStoreId || '');
   const deletePage = useDeletePage(selectedStoreId || '');
   const togglePublish = useTogglePublish(selectedStoreId || '');
   const createPage = useCreatePage(selectedStoreId || '');
@@ -20,8 +19,6 @@ export default function PagesPage() {
   const [isGeneratingLegal, setIsGeneratingLegal] = useState(false);
 
   const pages = Array.isArray(pagesData) ? pagesData : [];
-  const stores = Array.isArray(storesData?.data) ? storesData.data : [];
-  const selectedStore = stores.find((store: any) => store._id === selectedStoreId);
 
   const handleDelete = async (pageId: string) => {
     if (!window.confirm('Are you sure you want to delete this page?')) return;
@@ -41,9 +38,14 @@ export default function PagesPage() {
     if (!selectedStoreId) return;
     setIsGeneratingLegal(true);
     try {
+      const templates = Object.values(buildStorePageTemplates(selectedStore));
       const existingSlugs = new Set(pages.map((page: any) => page.slug));
-      for (const template of Object.values(PAGE_TEMPLATES)) {
-        if (existingSlugs.has(template.slug)) continue;
+      const missing = templates.filter((template) => !existingSlugs.has(template.slug));
+      if (!missing.length) {
+        toast.info('All standard legal policy pages already exist for your store.');
+        return;
+      }
+      for (const template of missing) {
         await createPage.mutateAsync({
           title: template.title,
           slug: template.slug,
@@ -109,7 +111,14 @@ export default function PagesPage() {
         </div>
       </div>
 
-      {isLoading ? (
+      {error ? (
+        <Card className="p-6 text-center space-y-3" role="alert">
+          <p className="text-destructive text-sm">Couldn&apos;t load your store pages.</p>
+          <Button variant="outline" size="sm" onClick={() => refetch()}>
+            Retry
+          </Button>
+        </Card>
+      ) : isLoading ? (
         <div className="flex justify-center items-center min-h-[400px]">
           <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
         </div>
@@ -167,8 +176,8 @@ export default function PagesPage() {
                       <span
                         className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
                           page.isPublished
-                            ? 'bg-green-100 text-green-800'
-                            : 'bg-gray-100 text-gray-800'
+                            ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
+                            : 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300'
                         }`}
                       >
                         {page.isPublished ? 'Published' : 'Draft'}

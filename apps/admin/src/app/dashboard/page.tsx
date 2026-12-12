@@ -20,7 +20,9 @@ import { apiClient } from '@/lib/api-client';
 export default function Dashboard() {
   const { store, selectedStoreId } = useSelectedStore();
   const { user } = useAuth();
-  const { data: orders } = useOrders(selectedStoreId || undefined, { limit: 5 });
+  const { data: orders, isLoading: ordersLoading } = useOrders(selectedStoreId || undefined, {
+    limit: 5,
+  });
   const { data: stats, error } = useQuery({
     queryKey: ['store-stats', selectedStoreId],
     enabled: !!selectedStoreId,
@@ -125,7 +127,13 @@ export default function Dashboard() {
               <ArrowUpRight size={15} />
             </Link>
           </div>
-          {orders?.data?.length ? (
+          {ordersLoading ? (
+            <div className="space-y-3 p-6">
+              {[1, 2, 3].map((row) => (
+                <div key={row} className="h-14 animate-pulse rounded-lg bg-muted" />
+              ))}
+            </div>
+          ) : orders?.data?.length ? (
             <div className="merchant-order-list">
               {orders.data.slice(0, 5).map((order: any) => (
                 <Link key={order._id} href={`/dashboard/orders/${order._id}`}>
@@ -135,7 +143,7 @@ export default function Dashboard() {
                   <div>
                     <strong>{order.orderNumber}</strong>
                     <small>
-                      {order.customer?.firstName} {order.customer?.lastName}
+                      {order.customer?.name || order.customer?.email || 'Guest customer'}
                     </small>
                   </div>
                   <span className="merchant-order-status">{order.status}</span>

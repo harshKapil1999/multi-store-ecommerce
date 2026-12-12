@@ -1,10 +1,11 @@
 'use client';
 
 import { use, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useOrder, useUpdateOrderStatus } from '@/hooks/useOrders';
+import { useOrder, useUpdateOrderStatus, useReconcileOrderInventory } from '@/hooks/useOrders';
 import { Button, Card, FormSelect, FormInput, FormTextarea } from '@/components/index';
-import { ArrowLeft, Package, User, MapPin, CreditCard, Loader2, Truck, Printer } from 'lucide-react';
+import { ArrowLeft, Package, User, MapPin, CreditCard, Loader2, Truck, Printer, RotateCcw } from 'lucide-react';
 import { ORDER_TRANSITIONS } from '@repo/types';
 import type { OrderStatus, OrderItem, Order } from '@repo/types';
 import Image from 'next/image';
@@ -27,8 +28,9 @@ export default function OrderDetailPage({
 }) {
   const { orderId } = use(params);
   const router = useRouter();
-  const { data, isLoading } = useOrder(orderId);
+  const { data, isLoading, error, refetch } = useOrder(orderId);
   const updateStatusMutation = useUpdateOrderStatus(orderId);
+  const reconcileMutation = useReconcileOrderInventory(orderId);
 
   const order = data?.data as Order | undefined;
   const [status, setStatus] = useState<OrderStatus>('pending');
@@ -55,6 +57,22 @@ export default function OrderDetailPage({
       <div className="flex items-center justify-center min-h-[400px]">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <Card className="p-12 text-center space-y-4" role="alert">
+        <p className="text-destructive">Unable to load this order. Please try again.</p>
+        <div className="flex justify-center gap-2">
+          <Button variant="outline" onClick={() => refetch()}>
+            <RotateCcw className="mr-2 h-4 w-4" /> Retry
+          </Button>
+          <Button variant="ghost" onClick={() => router.push('/dashboard/orders')}>
+            <ArrowLeft className="mr-2 h-4 w-4" /> Back to Orders
+          </Button>
+        </div>
+      </Card>
     );
   }
 
@@ -89,18 +107,33 @@ export default function OrderDetailPage({
     });
   };
 
-  const subtotal = order.items.reduce((sum: number, item: OrderItem) => sum + item.price * item.quantity, 0);
+  const subtotal =
+    typeof order.subtotal === 'number'
+      ? order.subtotal
+      : order.items.reduce((sum: number, item: OrderItem) => sum + item.price * item.quantity, 0);
+
+  const allowedTransitions = ORDER_TRANSITIONS[order.status] ?? [];
+  const paymentBadgeClass =
+    order.paymentStatus === 'paid'
+      ? 'bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-400'
+      : order.paymentStatus === 'failed'
+        ? 'bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-400'
+        : order.paymentStatus === 'refunded'
+          ? 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300'
+          : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-400';
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <Button variant="outline" onClick={() => window.print()}>
+          <Button variant="outline" className="print:hidden" onClick={() => window.print()}>
             <Printer className="mr-2 h-4 w-4" /> Print invoice
           </Button>
           <Button
             variant="ghost"
             size="sm"
+            className="print:hidden"
+            aria-label="Back to orders"
             onClick={() => router.push('/dashboard/orders')}
           >
             <ArrowLeft className="h-4 w-4" />
@@ -110,14 +143,14 @@ export default function OrderDetailPage({
               Order {order.orderNumber}
             </h1>
             <p className="text-sm text-muted-foreground">
-              {new Date(order.createdAt).toLocaleString()}
+              {new Date(order.createdAt).toLocaleString('en-IN')}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-4">
           <span
-            className={`inline-flex items-center px-3 py-1.5 rounded-full text-sm font-medium ${
-              statusColors[order.status]
+            className={`capitalize inline-flex items-center px-3 py-1.5 rounded-full text-sm font-medium ${
+              statusColors[order.status] || statusColors.pending
             }`}
           >
             {order.status}
@@ -125,8 +158,43 @@ export default function OrderDetailPage({
         </div>
       </div>
 
-      {order.inventoryStatus === 'review' && <Card className="border-amber-400 bg-amber-50 p-5 text-amber-950">Payment was received but this order needs stock reconciliation. Do not dispatch until resolved. Use the transaction page to refund if unavailable.</Card>}
-      {order.status === 'cancelled' && order.paymentStatus === 'paid' && <Card className="border-amber-400 p-5">This cancelled order has a captured payment. Issue its refund from Transactions.</Card>}
+      {order.inventoryStatus === 'review' && (
+        <Card className="border-amber-400 bg-amber-50 dark:bg-amber-950/30 p-5 text-amber-950 dark:text-amber-200 flex flex-wrap items-center justify-between gap-4 print:hidden">
+          <p className="text-sm">
+            Payment was received, but this order needs stock reconciliation before dispatch. Restock the items and reconcile inventory, or issue a refund from Payments.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              disabled={reconcileMutation.isPending}
+              onClick={() => reconcileMutation.mutate()}
+            >
+              {reconcileMutation.isPending ? 'Reconciling…' : 'Reconcile stock & confirm'}
+            </Button>
+            {order.transactionId && (
+              <Link href={`/dashboard/transactions/${order.transactionId}`}>
+                <Button size="sm" variant="outline">
+                  View transaction
+                </Button>
+              </Link>
+            )}
+          </div>
+        </Card>
+      )}
+      {order.status === 'cancelled' && order.paymentStatus === 'paid' && (
+        <Card className="border-amber-400 bg-amber-50 dark:bg-amber-950/30 p-5 text-amber-950 dark:text-amber-200 flex flex-wrap items-center justify-between gap-4 print:hidden">
+          <p className="text-sm">
+            This cancelled order has a captured payment. Issue its refund from Payments.
+          </p>
+          {order.transactionId && (
+            <Link href={`/dashboard/transactions/${order.transactionId}`}>
+              <Button size="sm" variant="outline">
+                Open transaction to refund
+              </Button>
+            </Link>
+          )}
+        </Card>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Left column - Main content */}
         <div className="md:col-span-2 space-y-6">
@@ -146,6 +214,7 @@ export default function OrderDetailPage({
                         src={item.image}
                         alt={item.name}
                         fill
+                        sizes="64px"
                         className="object-cover"
                       />
                     </div>
@@ -249,22 +318,27 @@ export default function OrderDetailPage({
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Status:</span>
                 <span
-                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                    order.paymentStatus === 'paid'
-                      ? 'bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-400'
-                      : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-400'
-                  }`}
+                  className={`capitalize inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${paymentBadgeClass}`}
                 >
                   {order.paymentStatus}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Method:</span>
-                <span className="font-medium capitalize">{order.paymentMethod}</span>
+                <span className="font-medium capitalize">{order.paymentMethod || '-'}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Transaction:</span>
-                <span className="font-mono text-xs">{order.transactionId || '-'}</span>
+                {order.transactionId ? (
+                  <Link
+                    href={`/dashboard/transactions/${order.transactionId}`}
+                    className="font-mono text-xs text-primary underline underline-offset-4"
+                  >
+                    {order.transactionId}
+                  </Link>
+                ) : (
+                  <span className="font-mono text-xs">-</span>
+                )}
               </div>
             </div>
           </Card>
@@ -277,23 +351,29 @@ export default function OrderDetailPage({
                 <span className="text-muted-foreground">Subtotal:</span>
                 <span>₹{subtotal.toLocaleString('en-IN')}</span>
               </div>
+              {Number(order.discount || 0) > 0 && (
+                <div className="flex justify-between text-green-600 dark:text-green-400">
+                  <span>Discount:</span>
+                  <span>-₹{Number(order.discount).toLocaleString('en-IN')}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Tax:</span>
-                <span>₹{order.tax.toLocaleString('en-IN')}</span>
+                <span>₹{Number(order.tax || 0).toLocaleString('en-IN')}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Shipping:</span>
-                <span>₹{order.shipping.toLocaleString('en-IN')}</span>
+                <span>₹{Number(order.shipping || 0).toLocaleString('en-IN')}</span>
               </div>
               <div className="border-t pt-2 flex justify-between font-semibold text-base">
                 <span>Total:</span>
-                <span>₹{order.total.toLocaleString('en-IN')}</span>
+                <span>₹{Number(order.total).toLocaleString('en-IN')}</span>
               </div>
             </div>
           </Card>
 
           {/* Fulfilment and Status */}
-          <Card className="p-6">
+          <Card className="p-6 print:hidden">
             <div className="mb-4 flex items-center gap-2">
               <Truck className="h-5 w-5" />
               <h2 className="text-lg font-semibold">Fulfilment</h2>
@@ -306,8 +386,8 @@ export default function OrderDetailPage({
                 { value: 'shipped', label: 'Shipped' },
                 { value: 'delivered', label: 'Delivered' },
                 { value: 'cancelled', label: 'Cancelled' },
-
-              ].filter((option) => option.value === order.status || ORDER_TRANSITIONS[order.status].includes(option.value as OrderStatus))}
+                { value: 'refunded', label: 'Refunded' },
+              ].filter((option) => option.value === order.status || allowedTransitions.includes(option.value as OrderStatus))}
               value={status}
               onValueChange={(value) => setStatus(value as OrderStatus)}
             />

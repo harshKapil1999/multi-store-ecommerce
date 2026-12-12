@@ -348,6 +348,7 @@ export interface VariantOption {
 export interface ProductVariant {
   _id: string;
   productId: string;
+  storeId?: string;
   name: string; // e.g., "Red - Size M"
   sku: string;
   price: number;
@@ -722,8 +723,8 @@ export interface ProductFilters extends PaginationParams {
 export interface CreateProductInput {
   name: string;
   slug: string;
-  sku: string;
-  description: string;
+  sku?: string;
+  description?: string;
   featuredImage: string;
   mediaGallery?: Media[];
   mrp: number;
@@ -740,6 +741,7 @@ export interface CreateProductInput {
 export interface UpdateProductInput {
   name?: string;
   slug?: string;
+  sku?: string;
   description?: string;
   featuredImage?: string;
   mediaGallery?: Media[];
@@ -763,6 +765,7 @@ export interface OrderFilters extends PaginationParams {
   status?: OrderStatus;
   paymentStatus?: PaymentStatus;
   customerId?: string;
+  search?: string;
   startDate?: string;
   endDate?: string;
 }

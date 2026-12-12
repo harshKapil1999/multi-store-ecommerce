@@ -1,11 +1,12 @@
-import { Request, Response } from 'express';
-import { newId, isValidId } from '../db/repository';
+import { Request, Response, NextFunction } from 'express';
+import { newId } from '../db/repository';
 import { Product } from '../models/product.model';
 import { Category } from '../models/category.model';
 import { Billboard } from '../models/billboard.model';
 import { Store } from '../models/store.model';
 import { POLICY_TITLES, policySections } from '@repo/types';
 import { Page } from '../models/page.model';
+import { AppError } from '../middleware/error-handler';
 import type {
   CreatePageInput,
   UpdatePageInput,
@@ -38,7 +39,7 @@ const sanitizeSections = (sections: any[] = []) =>
   }));
 
 async function validatePageResources(storeId: string, sections: any[]) {
-  for (const [Model, ids] of [
+  const resources = [
     [Product, [...new Set(sections.flatMap((section) => section.productIds || []))]],
     [
       Category,
@@ -55,22 +56,30 @@ async function validatePageResources(storeId: string, sections: any[]) {
       Billboard,
       [
         ...new Set(
-          sections.flatMap((section) => (section.billboardId ? [section.billboardId] : []))
+          sections.flatMap((section) => [
+            ...(section.billboardId ? [section.billboardId] : []),
+            ...(section.billboardIds || []),
+          ])
         ),
       ],
     ],
-  ] as const) {
-    if (ids.length && (await Model.countDocuments({ _id: { $in: ids }, storeId })) !== ids.length)
-      throw Object.assign(new Error('Page selections must belong to this store.'), {
-        statusCode: 400,
-      });
+  ] as const;
+
+  const checks = await Promise.all(
+    resources.map(async ([Model, ids]) => {
+      if (!ids.length) return true;
+      return (await Model.countDocuments({ _id: { $in: ids }, storeId })) === ids.length;
+    })
+  );
+  if (checks.some((ok) => !ok)) {
+    throw new AppError('Page selections must belong to this store.', 400);
   }
 }
 
 /**
  * Get all pages for a store
  */
-export const getPages = async (req: Request, res: Response) => {
+export const getPages = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { storeId } = req.params;
     const query: any = { storeId, isPublished: true };
@@ -81,33 +90,27 @@ export const getPages = async (req: Request, res: Response) => {
       success: true,
       data: pages,
     });
-  } catch (error: any) {
-    res.status(error.statusCode || 500).json({
-      success: false,
-      message: 'Failed to fetch pages',
-      ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
-    });
+  } catch (error) {
+    next(error);
   }
 };
 
-export const getAdminPages = async (req: Request, res: Response) => {
+export const getAdminPages = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const pages = await Page.find({ storeId: req.params.storeId }).sort({
       isHomePage: -1,
       createdAt: -1,
     });
     res.json({ success: true, data: pages });
-  } catch (error: any) {
-    res
-      .status(error.statusCode || 500)
-      .json({ success: false, message: 'Failed to fetch pages', error: error.message });
+  } catch (error) {
+    next(error);
   }
 };
 
 /**
  * Get a single page by ID
  */
-export const getPage = async (req: Request, res: Response) => {
+export const getPage = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { storeId, pageId } = req.params;
 
@@ -121,7 +124,7 @@ export const getPage = async (req: Request, res: Response) => {
     }
 
     if (!page.sections.length && POLICY_TITLES[page.slug]) {
-      const store = await Store.findById(storeId);
+      const store = await Store.findById(storeId).select('commerce').lean();
       page.sections = policySections(page.slug, store?.commerce).map((item, order) => ({
         _id: newId(),
         type: 'text_content',
@@ -135,19 +138,15 @@ export const getPage = async (req: Request, res: Response) => {
       success: true,
       data: page,
     });
-  } catch (error: any) {
-    res.status(error.statusCode || 500).json({
-      success: false,
-      message: 'Failed to fetch page',
-      ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
-    });
+  } catch (error) {
+    next(error);
   }
 };
 
 /**
  * Get page by slug
  */
-export const getPageBySlug = async (req: Request, res: Response) => {
+export const getPageBySlug = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { storeId, slug } = req.params;
 
@@ -164,19 +163,15 @@ export const getPageBySlug = async (req: Request, res: Response) => {
       success: true,
       data: page,
     });
-  } catch (error: any) {
-    res.status(error.statusCode || 500).json({
-      success: false,
-      message: 'Failed to fetch page',
-      ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
-    });
+  } catch (error) {
+    next(error);
   }
 };
 
 /**
  * Get home page for a store
  */
-export const getHomePage = async (req: Request, res: Response) => {
+export const getHomePage = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { storeId } = req.params;
 
@@ -193,19 +188,15 @@ export const getHomePage = async (req: Request, res: Response) => {
       success: true,
       data: page,
     });
-  } catch (error: any) {
-    res.status(error.statusCode || 500).json({
-      success: false,
-      message: 'Failed to fetch home page',
-      ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
-    });
+  } catch (error) {
+    next(error);
   }
 };
 
 /**
  * Create a new page
  */
-export const createPage = async (req: Request, res: Response) => {
+export const createPage = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { storeId } = req.params;
     const pageData: CreatePageInput = req.body;
@@ -224,24 +215,16 @@ export const createPage = async (req: Request, res: Response) => {
     });
   } catch (error: any) {
     if (error.code === 11000) {
-      return res.status(400).json({
-        success: false,
-        message: 'A page with this slug already exists for this store',
-      });
+      return next(new AppError('A page with this slug already exists for this store', 400));
     }
-
-    res.status(error.statusCode || 500).json({
-      success: false,
-      message: 'Failed to create page',
-      ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
-    });
+    next(error);
   }
 };
 
 /**
  * Update a page
  */
-export const updatePage = async (req: Request, res: Response) => {
+export const updatePage = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { storeId, pageId } = req.params;
     const updateData: UpdatePageInput = {
@@ -269,24 +252,16 @@ export const updatePage = async (req: Request, res: Response) => {
     });
   } catch (error: any) {
     if (error.code === 11000) {
-      return res.status(400).json({
-        success: false,
-        message: 'A page with this slug already exists for this store',
-      });
+      return next(new AppError('A page with this slug already exists for this store', 400));
     }
-
-    res.status(error.statusCode || 500).json({
-      success: false,
-      message: 'Failed to update page',
-      ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
-    });
+    next(error);
   }
 };
 
 /**
  * Delete a page
  */
-export const deletePage = async (req: Request, res: Response) => {
+export const deletePage = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { storeId, pageId } = req.params;
 
@@ -303,19 +278,15 @@ export const deletePage = async (req: Request, res: Response) => {
       success: true,
       message: 'Page deleted successfully',
     });
-  } catch (error: any) {
-    res.status(error.statusCode || 500).json({
-      success: false,
-      message: 'Failed to delete page',
-      ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
-    });
+  } catch (error) {
+    next(error);
   }
 };
 
 /**
  * Toggle page publish status
  */
-export const togglePublish = async (req: Request, res: Response) => {
+export const togglePublish = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { storeId, pageId } = req.params;
 
@@ -336,26 +307,22 @@ export const togglePublish = async (req: Request, res: Response) => {
       data: page,
       message: `Page ${page.isPublished ? 'published' : 'unpublished'} successfully`,
     });
-  } catch (error: any) {
-    res.status(error.statusCode || 500).json({
-      success: false,
-      message: 'Failed to toggle publish status',
-      ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
-    });
+  } catch (error) {
+    next(error);
   }
 };
 
 /**
  * Add a section to a page
  */
-export const addSection = async (req: Request, res: Response) => {
+export const addSection = async (req: Request, res: Response, next: NextFunction) => {
   try {
     await validatePageResources(req.params.storeId, [req.body]);
     const { storeId, pageId } = req.params;
     const sectionData: AddPageSectionInput = {
       ...req.body,
-      content: sanitizeContent(req.body.content),
-      html: sanitizeContent(req.body.html),
+      ...(req.body.content !== undefined ? { content: sanitizeContent(req.body.content) } : {}),
+      ...(req.body.html !== undefined ? { html: sanitizeContent(req.body.html) } : {}),
     };
 
     const page = await Page.findOne({ _id: pageId, storeId });
@@ -384,26 +351,23 @@ export const addSection = async (req: Request, res: Response) => {
       data: page,
       message: 'Section added successfully',
     });
-  } catch (error: any) {
-    res.status(error.statusCode || 500).json({
-      success: false,
-      message: 'Failed to add section',
-      ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
-    });
+  } catch (error) {
+    next(error);
   }
 };
 
 /**
  * Update a section in a page
  */
-export const updateSection = async (req: Request, res: Response) => {
+export const updateSection = async (req: Request, res: Response, next: NextFunction) => {
   try {
     await validatePageResources(req.params.storeId, [req.body]);
     const { storeId, pageId, sectionId } = req.params;
+    const { _id: _ignoredId, ...bodyRest } = req.body || {};
     const sectionData: Partial<UpdatePageSectionInput> = {
-      ...req.body,
-      content: sanitizeContent(req.body.content),
-      html: sanitizeContent(req.body.html),
+      ...bodyRest,
+      ...(bodyRest.content !== undefined ? { content: sanitizeContent(bodyRest.content) } : {}),
+      ...(bodyRest.html !== undefined ? { html: sanitizeContent(bodyRest.html) } : {}),
     };
 
     const page = await Page.findOne({ _id: pageId, storeId });
@@ -424,7 +388,7 @@ export const updateSection = async (req: Request, res: Response) => {
       });
     }
 
-    // Update section
+    // Update section without wiping omitted fields
     page.sections[sectionIndex] = {
       ...page.sections[sectionIndex],
       ...sectionData,
@@ -437,19 +401,15 @@ export const updateSection = async (req: Request, res: Response) => {
       data: page,
       message: 'Section updated successfully',
     });
-  } catch (error: any) {
-    res.status(error.statusCode || 500).json({
-      success: false,
-      message: 'Failed to update section',
-      ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
-    });
+  } catch (error) {
+    next(error);
   }
 };
 
 /**
  * Delete a section from a page
  */
-export const deleteSection = async (req: Request, res: Response) => {
+export const deleteSection = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { storeId, pageId, sectionId } = req.params;
 
@@ -471,19 +431,15 @@ export const deleteSection = async (req: Request, res: Response) => {
       data: page,
       message: 'Section deleted successfully',
     });
-  } catch (error: any) {
-    res.status(error.statusCode || 500).json({
-      success: false,
-      message: 'Failed to delete section',
-      ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
-    });
+  } catch (error) {
+    next(error);
   }
 };
 
 /**
  * Reorder sections
  */
-export const reorderSections = async (req: Request, res: Response) => {
+export const reorderSections = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { storeId, pageId } = req.params;
     const { sectionIds }: { sectionIds: string[] } = req.body;
@@ -527,11 +483,7 @@ export const reorderSections = async (req: Request, res: Response) => {
       data: page,
       message: 'Sections reordered successfully',
     });
-  } catch (error: any) {
-    res.status(error.statusCode || 500).json({
-      success: false,
-      message: 'Failed to reorder sections',
-      ...(process.env.NODE_ENV === 'development' ? { error: error.message } : {}),
-    });
+  } catch (error) {
+    next(error);
   }
 };

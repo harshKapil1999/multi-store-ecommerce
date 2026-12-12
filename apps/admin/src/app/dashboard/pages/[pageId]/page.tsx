@@ -5,21 +5,20 @@ import { usePage, useUpdatePage, useAddSection, useUpdateSection, useDeleteSecti
 import { useBillboards } from '@/hooks/useBillboards';
 import { useProducts } from '@/hooks/useProducts';
 import { useCategories } from '@/hooks/useCategories';
-import { Card, Button, Checkbox, Input, Textarea } from '@/components/index';
+import { Card, Button, Checkbox, Input, Textarea, BillboardSelect } from '@/components/index';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { 
-  ArrowLeft, 
-  Plus, 
-  Trash2, 
-  GripVertical, 
-  Eye, 
+import {
+  ArrowLeft,
+  Plus,
+  Trash2,
+  Eye,
   EyeOff,
   Save,
   Loader2,
   ArrowUp,
   ArrowDown,
-  Pencil
+  Pencil,
 } from 'lucide-react';
 import type { PageSection, SectionType, AddPageSectionInput } from '@repo/types';
 import { RichTextEditor } from '@/components/RichTextEditor';
@@ -49,11 +48,24 @@ export default function PageEditorPage() {
   const [editingSection, setEditingSection] = useState<string | null>(null);
   const [sectionTitle, setSectionTitle] = useState('');
   const [sectionContent, setSectionContent] = useState('');
+  const [sectionBillboardId, setSectionBillboardId] = useState('');
+  const [sectionProductIds, setSectionProductIds] = useState<string[]>([]);
+  const [sectionCategoryIds, setSectionCategoryIds] = useState<string[]>([]);
+  const [sectionShowFeaturedOnly, setSectionShowFeaturedOnly] = useState(false);
+  const [sectionLimit, setSectionLimit] = useState(8);
 
   const page = pageData?.data;
   const billboards = Array.isArray(billboardsData?.data) ? billboardsData.data : [];
-  const products = Array.isArray(productsData?.data?.data) ? productsData.data.data : [];
-  const categories = Array.isArray(categoriesData?.data?.data) ? categoriesData.data.data : [];
+  const products = Array.isArray(productsData?.data)
+    ? productsData.data
+    : Array.isArray(productsData?.data?.data)
+      ? productsData.data.data
+      : [];
+  const categories = Array.isArray(categoriesData?.data)
+    ? categoriesData.data
+    : Array.isArray(categoriesData?.data?.data)
+      ? categoriesData.data.data
+      : [];
 
   // Initialize form when page data loads
   useEffect(() => {
@@ -66,22 +78,34 @@ export default function PageEditorPage() {
   }, [page]);
 
   const handleSavePageInfo = async () => {
-    await updatePage.mutateAsync({
-      title: pageTitle,
-      slug: pageSlug,
-      description: pageDescription,
-      isHomePage,
-    });
+    try {
+      await updatePage.mutateAsync({
+        title: pageTitle,
+        slug: pageSlug,
+        description: pageDescription,
+        isHomePage,
+      });
+    } catch {
+      // Handled by useUpdatePage toast
+    }
   };
 
   const handleAddSection = async (sectionData: AddPageSectionInput) => {
-    await addSection.mutateAsync(sectionData);
-    setShowAddSection(false);
+    try {
+      await addSection.mutateAsync(sectionData);
+      setShowAddSection(false);
+    } catch {
+      // Handled by useAddSection toast
+    }
   };
 
   const handleDeleteSection = async (sectionId: string) => {
     if (!window.confirm('Are you sure you want to delete this section?')) return;
-    await deleteSection.mutateAsync(sectionId);
+    try {
+      await deleteSection.mutateAsync(sectionId);
+    } catch {
+      // Handled by useDeleteSection toast
+    }
   };
 
   const handleMoveSection = async (sectionId: string, direction: -1 | 1) => {
@@ -92,25 +116,56 @@ export default function PageEditorPage() {
     const destination = index + direction;
     if (index < 0 || destination < 0 || destination >= ids.length) return;
     [ids[index], ids[destination]] = [ids[destination], ids[index]];
-    await reorderSections.mutateAsync(ids);
+    try {
+      await reorderSections.mutateAsync(ids);
+    } catch {
+      // Handled by useReorderSections toast
+    }
   };
 
   const openSectionEditor = (section: PageSection) => {
     setEditingSection(section._id);
     setSectionTitle(section.title || '');
     setSectionContent(section.content || section.html || '');
+    setSectionBillboardId(section.billboardId || '');
+    setSectionProductIds(section.productIds || []);
+    setSectionCategoryIds(section.categoryIds || []);
+    setSectionShowFeaturedOnly(Boolean(section.showFeaturedOnly));
+    setSectionLimit(section.productsLimit || section.categoriesLimit || 8);
   };
 
+  const activeEditingSection = editingSection
+    ? (page?.sections || []).find((item: PageSection) => item._id === editingSection)
+    : undefined;
+
   const saveSection = async () => {
-    if (!editingSection) return;
-    const section = page.sections.find((item: PageSection) => item._id === editingSection);
-    if (!section) return;
-    await updateSection.mutateAsync({
+    if (!editingSection || !activeEditingSection) return;
+    const payload: Record<string, unknown> = {
       sectionId: editingSection,
       title: sectionTitle,
-      ...(section.type === 'custom_html' ? { html: sectionContent } : { content: sectionContent }),
-    });
-    setEditingSection(null);
+    };
+
+    if (activeEditingSection.type === 'custom_html') {
+      payload.html = sectionContent;
+    } else if (activeEditingSection.type === 'text_content') {
+      payload.content = sectionContent;
+    } else if (activeEditingSection.type === 'billboard') {
+      payload.billboardId = sectionBillboardId || undefined;
+    } else if (activeEditingSection.type === 'featured_products') {
+      payload.productIds = sectionProductIds;
+      payload.showFeaturedOnly = sectionShowFeaturedOnly;
+      payload.productsLimit = sectionLimit;
+    } else if (activeEditingSection.type === 'featured_categories') {
+      payload.categoryIds = sectionCategoryIds;
+      payload.categoriesLimit = sectionLimit;
+    }
+
+    try {
+      await updateSection.mutateAsync(payload as any);
+      setEditingSection(null);
+    } catch {
+      // Handled by useUpdateSection toast
+    }
   };
 
   if (!selectedStoreId) {
@@ -237,13 +292,17 @@ export default function PageEditorPage() {
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-2">
                         <span className="font-medium">{section.title || 'Untitled Section'}</span>
-                        <span className="text-xs px-2 py-1 bg-blue-100 text-blue-800 rounded">
+                        <span className="text-xs px-2 py-1 bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-200 rounded">
                           {section.type}
                         </span>
                       </div>
                       <div className="text-sm text-muted-foreground">
-                        {section.type === 'billboard' && section.billboardId && (
-                          <span>Billboard: {billboards.find((b: any) => b._id === section.billboardId)?.title}</span>
+                        {section.type === 'billboard' && (
+                          <span>
+                            Billboard:{' '}
+                            {billboards.find((b: any) => b._id === section.billboardId)?.title ||
+                              'Not selected yet'}
+                          </span>
                         )}
                         {section.type === 'featured_products' && (
                           <span>
@@ -259,15 +318,22 @@ export default function PageEditorPage() {
                         {section.type === 'text_content' && (
                           <span>Text content section</span>
                         )}
+                        {section.type === 'custom_html' && (
+                          <span>Custom HTML section</span>
+                        )}
                       </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    {(section.type === 'text_content' || section.type === 'custom_html') && (
-                      <Button variant="ghost" size="sm" onClick={() => openSectionEditor(section)} title="Edit section content">
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                    )}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => openSectionEditor(section)}
+                      title="Edit section"
+                      aria-label={`Edit ${section.title || 'section'}`}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </Button>
                     <Button
                       variant="ghost"
                       size="sm"
@@ -308,6 +374,7 @@ export default function PageEditorPage() {
                 {(['billboard', 'featured_products', 'featured_categories', 'text_content'] as SectionType[]).map((type) => (
                   <button
                     key={type}
+                    type="button"
                     onClick={() => {
                       handleAddSection({
                         type,
@@ -315,7 +382,7 @@ export default function PageEditorPage() {
                         isVisible: true,
                       });
                     }}
-                    className="p-4 border rounded-lg hover:border-blue-500 hover:bg-blue-50 transition-colors text-left"
+                    className="p-4 border rounded-lg hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors text-left"
                   >
                     <div className="font-medium capitalize">{type.replace('_', ' ')}</div>
                     <div className="text-sm text-muted-foreground mt-1">
@@ -332,7 +399,7 @@ export default function PageEditorPage() {
         </div>
       )}
 
-      {editingSection && (
+      {editingSection && activeEditingSection && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <Card className="max-h-[90vh] w-full max-w-4xl overflow-y-auto p-6">
             <div className="mb-5 flex items-center justify-between">
@@ -344,8 +411,116 @@ export default function PageEditorPage() {
             </div>
             <label className="mb-2 block text-sm font-medium">Section title</label>
             <Input value={sectionTitle} onChange={(event) => setSectionTitle(event.target.value)} className="mb-5" />
-            <label className="mb-2 block text-sm font-medium">Content</label>
-            <RichTextEditor value={sectionContent} onChange={setSectionContent} minHeight={340} />
+
+            {(activeEditingSection.type === 'text_content' ||
+              activeEditingSection.type === 'custom_html') && (
+              <>
+                <label className="mb-2 block text-sm font-medium">Content</label>
+                <RichTextEditor value={sectionContent} onChange={setSectionContent} minHeight={340} />
+              </>
+            )}
+
+            {activeEditingSection.type === 'billboard' && (
+              <div className="mb-4">
+                <BillboardSelect
+                  storeId={selectedStoreId}
+                  value={sectionBillboardId ? [sectionBillboardId] : []}
+                  onChange={(ids) => setSectionBillboardId(ids[0] || '')}
+                  max={1}
+                  label="Select a banner for this section"
+                />
+              </div>
+            )}
+
+            {activeEditingSection.type === 'featured_products' && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                  <div>
+                    <label className="mb-1 block text-sm font-medium">Maximum products</label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={24}
+                      value={sectionLimit}
+                      onChange={(e) => setSectionLimit(Math.max(1, Number(e.target.value) || 8))}
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 text-sm pb-2">
+                    <Checkbox
+                      checked={sectionShowFeaturedOnly}
+                      onCheckedChange={(checked) => setSectionShowFeaturedOnly(checked === true)}
+                    />
+                    Show featured products only when none are picked
+                  </label>
+                </div>
+                <div>
+                  <label className="mb-2 block text-sm font-medium">Select products ({sectionProductIds.length} chosen)</label>
+                  <div className="max-h-64 overflow-y-auto rounded-md border p-3 space-y-2">
+                    {products.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">No products in this store yet.</p>
+                    ) : (
+                      products.map((product: any) => {
+                        const checked = sectionProductIds.includes(product._id);
+                        return (
+                          <label key={product._id} className="flex items-center gap-2 text-sm cursor-pointer">
+                            <Checkbox
+                              checked={checked}
+                              onCheckedChange={(next) =>
+                                setSectionProductIds((prev) =>
+                                  next ? [...prev, product._id] : prev.filter((id) => id !== product._id)
+                                )
+                              }
+                            />
+                            <span>{product.name}</span>
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeEditingSection.type === 'featured_categories' && (
+              <div className="space-y-4">
+                <div>
+                  <label className="mb-1 block text-sm font-medium">Maximum categories</label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={24}
+                    value={sectionLimit}
+                    onChange={(e) => setSectionLimit(Math.max(1, Number(e.target.value) || 8))}
+                  />
+                </div>
+                <div>
+                  <label className="mb-2 block text-sm font-medium">Select categories ({sectionCategoryIds.length} chosen)</label>
+                  <div className="max-h-64 overflow-y-auto rounded-md border p-3 space-y-2">
+                    {categories.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">No categories in this store yet.</p>
+                    ) : (
+                      categories.map((cat: any) => {
+                        const checked = sectionCategoryIds.includes(cat._id);
+                        return (
+                          <label key={cat._id} className="flex items-center gap-2 text-sm cursor-pointer">
+                            <Checkbox
+                              checked={checked}
+                              onCheckedChange={(next) =>
+                                setSectionCategoryIds((prev) =>
+                                  next ? [...prev, cat._id] : prev.filter((id) => id !== cat._id)
+                                )
+                              }
+                            />
+                            <span>{cat.name}</span>
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="outline" onClick={() => setEditingSection(null)}>Cancel</Button>
               <Button onClick={saveSection} disabled={updateSection.isPending}>{updateSection.isPending ? 'Saving...' : 'Save Section'}</Button>

@@ -86,7 +86,9 @@ export const useCreateProduct = (storeId: string) => {
       queryClient.invalidateQueries({
         queryKey: [...PRODUCTS_QUERY_KEY, storeId],
       });
-      queryClient.setQueryData([...PRODUCTS_QUERY_KEY, storeId, data._id], data);
+      if (data?.data?._id) {
+        queryClient.setQueryData([...PRODUCTS_QUERY_KEY, storeId, data.data._id], data);
+      }
     },
     onError: (error: any) => {
       const message = error.response?.data?.message || 'Failed to create product';
@@ -156,21 +158,25 @@ export const useUpdateStock = (storeId: string, productId: string) => {
 /**
  * Delete product
  */
-export const useDeleteProduct = (storeId: string, productId: string) => {
+export const useDeleteProduct = (storeId: string, productId?: string) => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async () => {
-      await apiClient.delete(`/stores/${storeId}/products/${productId}`);
+    mutationFn: async (targetId?: string) => {
+      const id = targetId || productId;
+      if (!id) throw new Error('Product ID is required');
+      await apiClient.delete(`/stores/${storeId}/products/${id}`);
+      return id;
     },
-    onSuccess: () => {
+    onSuccess: (deletedId) => {
       toast.success('Product deleted successfully!');
       queryClient.removeQueries({
-        queryKey: [...PRODUCTS_QUERY_KEY, storeId, productId],
+        queryKey: [...PRODUCTS_QUERY_KEY, storeId, deletedId],
       });
       queryClient.invalidateQueries({
         queryKey: [...PRODUCTS_QUERY_KEY, storeId],
       });
+      queryClient.invalidateQueries({ queryKey: ['store-stats', storeId] });
     },
     onError: (error: any) => {
       const message = error.response?.data?.message || 'Failed to delete product';

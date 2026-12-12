@@ -3,14 +3,11 @@ import { sql } from 'drizzle-orm';
 import { getDB } from '../config/database';
 import { OrderTable } from '../db/schema';
 import type { CustomerAddress } from '@repo/types';
-import { Order } from '../models/order.model';
 import { AppError } from '../middleware/error-handler';
 import type { AuthRequest } from '../middleware/auth';
 import type { StoreContextRequest } from '../middleware/store-context';
 
 type CustomerRequest = AuthRequest & StoreContextRequest;
-
-const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const normalizeAddressKey = (address: Record<string, unknown>) =>
   [
@@ -77,21 +74,49 @@ export const getStoreCustomerByEmail = async (
 ) => {
   try {
     const storeId = String(req.params.storeId);
-    const email = decodeURIComponent(String(req.params.customerEmail || '')).trim().toLowerCase();
+    let email = '';
+    try {
+      email = decodeURIComponent(String(req.params.customerEmail || '')).trim().toLowerCase();
+    } catch {
+      throw new AppError('Invalid customer email', 400);
+    }
 
     if (!email) throw new AppError('Customer email is required', 400);
 
-    const orders = await Order.find({
-      storeId,
-      'customer.email': { $regex: `^${escapeRegex(email)}$`, $options: 'i' },
-    })
-      .sort({ createdAt: -1 })
-      .limit(100)
-      .lean();
+    // Use indexed expression lower(customer->>'email') and compute full aggregate stats in SQL
+    const [ordersResult, summaryResult] = await Promise.all([
+      getDB().execute(sql`
+        SELECT _id, "storeId", "orderNumber", customer, items, subtotal, tax, shipping, discount, total,
+               status, "paymentStatus", "paymentMethod", "transactionId", "razorpayOrderId",
+               "shippingAddress", "billingAddress", fulfillment, "statusHistory", notes, "inventoryStatus",
+               "createdAt", "updatedAt"
+        FROM ${OrderTable}
+        WHERE "storeId" = ${storeId} AND lower(customer->>'email') = ${email}
+        ORDER BY "createdAt" DESC
+        LIMIT 100
+      `),
+      getDB().execute(sql`
+        SELECT count(*)::int AS "orderCount",
+               coalesce(sum(CASE WHEN "paymentStatus" = 'paid' AND status NOT IN ('cancelled','refunded') THEN total ELSE 0 END), 0) AS "totalSpent",
+               min("createdAt") AS "firstOrderAt"
+        FROM ${OrderTable}
+        WHERE "storeId" = ${storeId} AND lower(customer->>'email') = ${email}
+      `),
+    ]);
+
+    const orders = (ordersResult.rows as any[]).map((row) => ({
+      ...row,
+      subtotal: Number(row.subtotal),
+      tax: Number(row.tax ?? 0),
+      shipping: Number(row.shipping ?? 0),
+      discount: Number(row.discount ?? 0),
+      total: Number(row.total),
+    }));
 
     if (!orders.length) throw new AppError('Customer not found for this store', 404);
 
     const latestOrder = orders[0];
+    const summary = summaryResult.rows[0] as any;
     const addresses = new Map<string, CustomerAddress>();
 
     for (const order of orders) {
@@ -111,21 +136,17 @@ export const getStoreCustomerByEmail = async (
       }
     }
 
-    const completedOrders = orders.filter(
-      (order) => order.paymentStatus === 'paid' && order.status !== 'cancelled' && order.status !== 'refunded'
-    );
-
     res.json({
       success: true,
       data: {
         id: email,
         email,
-        name: latestOrder.customer.name,
-        phone: latestOrder.customer.phone,
-        userId: latestOrder.customer.userId,
-        orderCount: orders.length,
-        totalSpent: completedOrders.reduce((sum, order) => sum + order.total, 0),
-        firstOrderAt: orders[orders.length - 1].createdAt,
+        name: latestOrder.customer?.name,
+        phone: latestOrder.customer?.phone,
+        userId: latestOrder.customer?.userId,
+        orderCount: Number(summary?.orderCount || orders.length),
+        totalSpent: Number(summary?.totalSpent || 0),
+        firstOrderAt: summary?.firstOrderAt || orders[orders.length - 1].createdAt,
         lastOrderAt: latestOrder.createdAt,
         lastOrderStatus: latestOrder.status,
         latestShippingAddress: latestOrder.shippingAddress,

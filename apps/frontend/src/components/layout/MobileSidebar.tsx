@@ -1,5 +1,6 @@
 import { X, ChevronRight, ChevronDown, Heart, UserRound } from 'lucide-react';
 import Link from 'next/link';
+import { storeHref } from '@repo/utils';
 import { useStore } from '@/lib/store-context';
 import { CategoryWithChildren } from '@repo/types';
 import { useEffect, useState } from 'react';
@@ -22,17 +23,20 @@ export function MobileSidebar({ isOpen, onClose, categories, onSignIn }: MobileS
   const { items: wishlistItems } = useWishlist();
   const [expandedCategories, setExpandedCategories] = useState<string[]>([]);
 
-  // Lock body scroll when sidebar is open
+  // Lock body scroll and listen for Escape when sidebar is open
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = 'unset';
-    }
-    return () => {
-      document.body.style.overflow = 'unset';
+    if (!isOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
     };
-  }, [isOpen]);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen, onClose]);
 
   if (!store) return null;
 
@@ -87,16 +91,61 @@ export function MobileSidebar({ isOpen, onClose, categories, onSignIn }: MobileS
               Home
             </Link>
 
-            {store.navigation?.map((item, index) => (
-              <Link
-                key={index}
-                href={item.href || `/${store.slug}/products`}
-                onClick={onClose}
-                className="block py-3 px-4 text-lg font-medium hover:bg-gray-50 dark:hover:bg-white/5 rounded-lg"
-              >
-                {item.label}
-              </Link>
-            ))}
+            {store.navigation?.map((item, index) => {
+              const navKey = `nav-${index}`;
+              const hasColumns = Boolean(item.columns && item.columns.length > 0);
+              const isExpanded = expandedCategories.includes(navKey);
+              return (
+                <div key={navKey} className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <Link
+                      href={storeHref(item.href || `/${store.slug}/products`, store.slug)}
+                      onClick={onClose}
+                      className="flex-1 py-3 px-4 text-lg font-medium hover:bg-gray-50 dark:hover:bg-white/5 rounded-lg"
+                    >
+                      {item.label}
+                    </Link>
+                    {hasColumns && (
+                      <button
+                        type="button"
+                        onClick={() => toggleCategory(navKey)}
+                        className="p-3 hover:bg-gray-100 dark:hover:bg-white/10 rounded-lg"
+                        aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${item.label}`}
+                      >
+                        {isExpanded ? (
+                          <ChevronDown className="w-5 h-5" />
+                        ) : (
+                          <ChevronRight className="w-5 h-5" />
+                        )}
+                      </button>
+                    )}
+                  </div>
+                  {hasColumns && isExpanded && (
+                    <div className="pl-4 space-y-2 pb-2">
+                      {item.columns!.map((column, colIdx) => (
+                        <div key={colIdx} className="space-y-1">
+                          {column.title && (
+                            <p className="px-4 pt-1 text-xs font-semibold uppercase tracking-wider text-gray-500">
+                              {column.title}
+                            </p>
+                          )}
+                          {column.links.map((link, linkIdx) => (
+                            <Link
+                              key={linkIdx}
+                              href={storeHref(link.href, store.slug)}
+                              onClick={onClose}
+                              className="block py-2 px-4 text-gray-600 dark:text-gray-400 hover:text-black dark:hover:text-white rounded-lg"
+                            >
+                              {link.label}
+                            </Link>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
             {store.navigation === undefined &&
               topLevelCategories.map((category) => (
                 <div key={category._id} className="space-y-1">

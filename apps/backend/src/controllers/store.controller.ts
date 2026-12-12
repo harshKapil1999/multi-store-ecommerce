@@ -14,11 +14,12 @@ import { Order } from '../models/order.model';
 import { Transaction } from '../models/transaction.model';
 import { Page } from '../models/page.model';
 import { Product } from '../models/product.model';
+import { NewsletterSubscriber } from '../models/newsletter-subscriber.model';
 
 export const getAllStores = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const page = Number(req.query.page) || 1;
-    const limit = Number(req.query.limit) || 20;
+    const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(req.query.limit) || 20)));
     const search = req.query.search as string | undefined;
     const query: Record<string, any> = { isActive: true, platformSuspended: false };
 
@@ -52,8 +53,8 @@ export const getAllStores = async (req: Request, res: Response, next: NextFuncti
 
 export const getAdminStores = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const page = Number(req.query.page) || 1;
-    const limit = Number(req.query.limit) || 20;
+    const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(req.query.limit) || 20)));
     const search = req.query.search as string | undefined;
     const query: Record<string, any> = { owner: req.user!.id };
     if (search) query.$text = { $search: search };
@@ -160,18 +161,29 @@ export const updateStore = async (req: AuthRequest, res: Response, next: NextFun
       }
     }
 
-    await validateSectionResources(String(store._id), input.homeSections);
-    await validateSectionResources(String(store._id), input.catalogSections);
-    if (
-      input.homeBillboards &&
-      (await Billboard.countDocuments({
-        _id: { $in: input.homeBillboards },
-        storeId: String(store._id),
-      })) !== new Set(input.homeBillboards).size
-    )
-      throw new AppError('Hero slides must belong to this store.', 400);
+    await Promise.all([
+      validateSectionResources(String(store._id), input.homeSections),
+      validateSectionResources(String(store._id), input.catalogSections),
+      (async () => {
+        if (
+          input.homeBillboards &&
+          (await Billboard.countDocuments({
+            _id: { $in: input.homeBillboards },
+            storeId: String(store._id),
+          })) !== new Set(input.homeBillboards).size
+        ) {
+          throw new AppError('Hero slides must belong to this store.', 400);
+        }
+      })(),
+    ]);
 
-    Object.assign(store, input);
+    const { theme, commerce, seo, topBar, footer, ...rest } = input;
+    Object.assign(store, rest);
+    if (theme) store.theme = { ...(store.theme || {}), ...theme } as any;
+    if (commerce) store.commerce = { ...(store.commerce || {}), ...commerce } as any;
+    if (seo) store.seo = { ...(store.seo || {}), ...seo } as any;
+    if (topBar) store.topBar = { ...(store.topBar || {}), ...topBar } as any;
+    if (footer) store.footer = { ...(store.footer || {}), ...footer } as any;
     await store.save();
     res.json({ success: true, data: store });
   } catch (error) {
@@ -200,6 +212,7 @@ export const deleteStore = async (req: AuthRequest, res: Response, next: NextFun
       Category.countDocuments({ storeId }),
       Billboard.countDocuments({ storeId }),
       Page.countDocuments({ storeId }),
+      NewsletterSubscriber.countDocuments({ storeId }),
     ]);
     if (counts.some(Boolean))
       throw new AppError(
@@ -249,7 +262,11 @@ export const getStoreStats = async (req: AuthRequest, res: Response, next: NextF
         .where(
           sql`${OrderTable.storeId} = ${storeId} AND ${OrderTable.paymentStatus} = 'paid' AND ${OrderTable.status} NOT IN ('cancelled', 'refunded')`
         ),
-      Order.countDocuments({ storeId, inventoryStatus: 'review' }),
+      Order.countDocuments({
+        storeId,
+        inventoryStatus: 'review',
+        status: { $nin: ['cancelled', 'refunded'] },
+      }),
     ]);
     res.json({
       success: true,

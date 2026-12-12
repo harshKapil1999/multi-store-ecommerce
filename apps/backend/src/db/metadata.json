@@ -719,6 +719,10 @@
         "type": "text",
         "required": true
       },
+      "storeId": {
+        "type": "text",
+        "required": true
+      },
       "name": {
         "type": "text",
         "required": true

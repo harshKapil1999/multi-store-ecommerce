@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { apiClient } from '../lib/api-client';
 import type { Billboard, CreateBillboardInput, UpdateBillboardInput } from '@repo/types';
 
@@ -46,12 +47,18 @@ export const useCreateBillboard = (storeId: string) => {
       return data;
     },
     onSuccess: (data) => {
+      toast.success('Banner created successfully!');
       queryClient.invalidateQueries({ queryKey: ['stores'] });
       queryClient.invalidateQueries({ queryKey: ['categories', storeId] });
       queryClient.invalidateQueries({
         queryKey: [...BILLBOARDS_QUERY_KEY, storeId],
       });
-      queryClient.setQueryData([...BILLBOARDS_QUERY_KEY, storeId, data.data._id], data);
+      if (data?.data?._id) {
+        queryClient.setQueryData([...BILLBOARDS_QUERY_KEY, storeId, data.data._id], data);
+      }
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || 'Failed to create banner');
     },
   });
 };
@@ -68,12 +75,16 @@ export const useUpdateBillboard = (storeId: string, billboardId: string) => {
       return data;
     },
     onSuccess: (data) => {
+      toast.success('Banner updated successfully!');
       queryClient.invalidateQueries({ queryKey: ['stores'] });
       queryClient.invalidateQueries({ queryKey: ['categories', storeId] });
       queryClient.setQueryData([...BILLBOARDS_QUERY_KEY, storeId, billboardId], data);
       queryClient.invalidateQueries({
         queryKey: [...BILLBOARDS_QUERY_KEY, storeId],
       });
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || 'Failed to update banner');
     },
   });
 };
@@ -86,17 +97,24 @@ export const useDeleteBillboard = (storeId: string, billboardId: string) => {
 
   return useMutation({
     mutationFn: async (targetId?: string) => {
-      await apiClient.delete(`/stores/${storeId}/billboards/${targetId || billboardId}`);
+      const id = targetId || billboardId;
+      if (!id) throw new Error('Banner ID is required');
+      await apiClient.delete(`/stores/${storeId}/billboards/${id}`);
+      return id;
     },
-    onSuccess: () => {
+    onSuccess: (deletedId) => {
+      toast.success('Banner deleted successfully!');
       queryClient.invalidateQueries({ queryKey: ['stores'] });
       queryClient.invalidateQueries({ queryKey: ['categories', storeId] });
       queryClient.removeQueries({
-        queryKey: [...BILLBOARDS_QUERY_KEY, storeId, billboardId],
+        queryKey: [...BILLBOARDS_QUERY_KEY, storeId, deletedId],
       });
       queryClient.invalidateQueries({
         queryKey: [...BILLBOARDS_QUERY_KEY, storeId],
       });
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || 'Failed to delete banner');
     },
   });
 };

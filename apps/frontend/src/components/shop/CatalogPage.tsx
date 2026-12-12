@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Product, CategoryWithChildren, PaginatedResponse } from '@repo/types';
@@ -26,10 +27,15 @@ export async function CatalogPage({
   categorySlug?: string;
   query: CatalogQuery;
 }) {
-  const store = await getStore(storeSlug);
+  const store = await getStore(storeSlug).catch((error) => {
+    if (error.status === 404 || error.status === 403) notFound();
+    throw error;
+  });
   const category = categorySlug
     ? await api
-        .get<CategoryWithChildren>(`/stores/${store._id}/categories/slug/${categorySlug}`)
+        .get<CategoryWithChildren>(
+          `/stores/${store._id}/categories/slug/${encodeURIComponent(categorySlug)}`
+        )
         .catch((error) => {
           if (error.status === 404) notFound();
           throw error;
@@ -57,13 +63,6 @@ export async function CatalogPage({
   const facetParams = new URLSearchParams();
   if (category) facetParams.set('category', category._id);
   if (query.packSize) facetParams.set('packSize', query.packSize);
-  const [result, categories, facets] = await Promise.all([
-    api.get<PaginatedResponse<Product>>(`/stores/${store._id}/products?${params}`),
-    api.get<CategoryWithChildren[]>(`/stores/${store._id}/categories/tree`),
-    api.get<{ price: { min: number | null; max: number | null }; packSizes: string[] }>(
-      `/stores/${store._id}/products/facets?${facetParams}`
-    ),
-  ]);
   const path = `/${storeSlug}${categorySlug ? `/category/${categorySlug}` : '/products'}`;
   const sections = category
     ? (category.pageSections ??
@@ -73,7 +72,21 @@ export async function CatalogPage({
         (category.billboards || []).map((banner) => banner._id)
       ))
     : (store.catalogSections ?? defaultCatalogSections('All products'));
-  const assets = await sectionAssets(store._id, sections, result.data);
+
+  const resultPromise = api.get<PaginatedResponse<Product>>(`/stores/${store._id}/products?${params}`);
+  const [result, categories, facets, assets] = await Promise.all([
+    resultPromise,
+    api.get<CategoryWithChildren[]>(`/stores/${store._id}/categories/tree`),
+    api.get<{ price: { min: number | null; max: number | null }; packSizes: string[] }>(
+      `/stores/${store._id}/products/facets?${facetParams}`
+    ),
+    sectionAssets(
+      store._id,
+      sections,
+      resultPromise.then((res) => res.data || [])
+    ),
+  ]);
+
   return (
     <>
       <nav
@@ -94,13 +107,15 @@ export async function CatalogPage({
           <div className="mx-auto max-w-7xl px-5 py-8 md:px-8">
             <div className="flex flex-col gap-8 lg:flex-row">
               {section.showFilters !== false && (
-                <FilterSidebar
-                  categories={categories}
-                  storeSlug={storeSlug}
-                  activeCategoryId={category?.slug}
-                  priceBounds={facets.price}
-                  packSizes={facets.packSizes}
-                />
+                <Suspense fallback={null}>
+                  <FilterSidebar
+                    categories={categories}
+                    storeSlug={storeSlug}
+                    activeCategoryId={category?.slug}
+                    priceBounds={facets.price}
+                    packSizes={facets.packSizes}
+                  />
+                </Suspense>
               )}
               <div className="min-w-0 flex-1">
                 <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
@@ -109,7 +124,11 @@ export async function CatalogPage({
                       {result.total} product{result.total === 1 ? '' : 's'}
                     </p>
                   )}
-                  {section.showSorting !== false && <CatalogControls />}
+                  {section.showSorting !== false && (
+                    <Suspense fallback={null}>
+                      <CatalogControls />
+                    </Suspense>
+                  )}
                 </div>
                 {result.data.length ? (
                   <ProductGrid products={result.data} storeSlug={storeSlug} />

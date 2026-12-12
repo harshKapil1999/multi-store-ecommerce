@@ -1,9 +1,12 @@
 import { canReadDrafts } from '../middleware/store-context';
 import { Response, NextFunction } from 'express';
 import { Product } from '../models/product.model';
+import { ProductVariant } from '../models/variant.model';
 import { Category } from '../models/category.model';
 import { AppError } from '../middleware/error-handler';
 import { AuthRequest } from '../middleware/auth';
+import { startSession } from '../config/database';
+import { pruneDeletedResource } from '../services/section-resources.service';
 import {
   CreateProductInput,
   UpdateProductInput,
@@ -11,6 +14,15 @@ import {
 } from '../validators/billboard-category-product.schema';
 import { catalogFacets, listPackProducts } from '../services/catalog-facets.service';
 import { searchProducts } from '../services/product-search.service';
+
+const ALLOWED_PRODUCT_SORT_FIELDS = new Set([
+  'createdAt',
+  'sellingPrice',
+  'name',
+  'stock',
+  'mrp',
+  'updatedAt',
+]);
 
 export const listProducts = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
@@ -64,26 +76,29 @@ export const listProducts = async (req: AuthRequest, res: Response, next: NextFu
     if (String(isFeatured) === 'true') query.isFeatured = true;
     if (String(includeInactive) !== 'true' || !canReadDrafts(req)) query.isActive = true;
 
-    if (minPrice || maxPrice) {
+    if (minPrice !== undefined || maxPrice !== undefined) {
       query.sellingPrice = {};
-      if (minPrice) query.sellingPrice.$gte = Number(minPrice);
-      if (maxPrice) query.sellingPrice.$lte = Number(maxPrice);
+      if (minPrice !== undefined && minPrice !== '') query.sellingPrice.$gte = Number(minPrice);
+      if (maxPrice !== undefined && maxPrice !== '') query.sellingPrice.$lte = Number(maxPrice);
+      if (Object.keys(query.sellingPrice).length === 0) delete query.sellingPrice;
     }
+
+    const safePage = Math.max(1, Math.floor(Number(page) || 1));
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(Number(limit) || 20)));
+    const safeSortBy = ALLOWED_PRODUCT_SORT_FIELDS.has(String(sortBy)) ? String(sortBy) : 'createdAt';
 
     if (search) {
       const rankedProducts = await searchProducts(query, search);
-      const currentPage = Number(page);
-      const pageSize = Math.min(Number(limit), 100);
       const total = rankedProducts.length;
 
       res.json({
         success: true,
         data: {
-          data: rankedProducts.slice((currentPage - 1) * pageSize, currentPage * pageSize),
+          data: rankedProducts.slice((safePage - 1) * safeLimit, safePage * safeLimit),
           total,
-          page: currentPage,
-          limit: pageSize,
-          totalPages: Math.ceil(total / pageSize),
+          page: safePage,
+          limit: safeLimit,
+          totalPages: Math.ceil(total / safeLimit),
         },
       });
       return;
@@ -91,9 +106,9 @@ export const listProducts = async (req: AuthRequest, res: Response, next: NextFu
 
     const [products, total] = await Promise.all([
       Product.find(query)
-        .sort({ [sortBy as string]: sortOrder === 'asc' ? 1 : -1, _id: sortOrder === 'asc' ? 1 : -1 })
-        .limit(Math.min(100, Math.max(1, Math.floor(Number(limit) || 10))))
-        .skip((Number(page) - 1) * Number(limit)),
+        .sort({ [safeSortBy]: sortOrder === 'asc' ? 1 : -1, _id: sortOrder === 'asc' ? 1 : -1 })
+        .limit(safeLimit)
+        .skip((safePage - 1) * safeLimit),
       Product.countDocuments(query),
     ]);
 
@@ -102,9 +117,9 @@ export const listProducts = async (req: AuthRequest, res: Response, next: NextFu
       data: {
         data: products,
         total,
-        page: Number(page),
-        limit: Number(limit),
-        totalPages: Math.ceil(total / Number(limit)),
+        page: safePage,
+        limit: safeLimit,
+        totalPages: Math.ceil(total / safeLimit),
       },
     });
   } catch (error) {
@@ -133,7 +148,9 @@ export const getSearchSuggestions = async (
       return;
     }
 
-    const matches = await searchProducts({ storeId, isActive: true }, search);
+    const matches = await searchProducts({ storeId, isActive: true }, search, {
+      projection: '_id name slug featuredImage sellingPrice sku description attributes isFeatured',
+    });
     const suggestions = matches.slice(0, limit).map((product) => ({
       _id: product._id,
       name: product.name,
@@ -291,16 +308,21 @@ export const deleteProduct = async (req: AuthRequest, res: Response, next: NextF
   try {
     const { id, storeId } = req.params;
 
-    const product = await Product.findOne({ _id: id, storeId });
+    const product = await Product.findOne({ _id: id, storeId }).select('_id storeId').lean();
     if (!product) {
       throw new AppError('Product not found', 404);
     }
 
-    if (product.storeId !== storeId) {
-      throw new AppError('Product does not belong to this store', 400);
+    const session = await startSession();
+    try {
+      await session.withTransaction(async () => {
+        await ProductVariant.deleteMany({ productId: id }, { session });
+        await pruneDeletedResource(storeId, 'product', id, session);
+        await Product.deleteOne({ _id: id, storeId }, { session });
+      });
+    } finally {
+      await session.endSession();
     }
-
-    await product.deleteOne();
 
     res.json({ success: true, message: 'Product deleted successfully' });
   } catch (error) {

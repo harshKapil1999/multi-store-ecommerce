@@ -39,20 +39,23 @@ export const StoreProvider: React.FC<StoreProviderProps> = ({ children, slug, in
     const fetchStoreData = async () => {
       try {
         setIsLoading(true);
-        const storeData = await api.get<Store>(`/stores/slug/${slug}`);
+        const storeData = await api.get<Store>(`/stores/slug/${encodeURIComponent(slug)}`);
         if (!current) return;
         setStore(storeData);
 
         if (storeData._id) {
-           const categoryTree = await api.get<CategoryWithChildren[]>(`/stores/${storeData._id}/categories/tree`);
-           setCategories(categoryTree);
+          const categoryTree = await api.get<CategoryWithChildren[]>(
+            `/stores/${storeData._id}/categories/tree`
+          );
+          if (!current) return;
+          setCategories(categoryTree);
         }
-
       } catch (err: any) {
-        console.error("Failed to load store data:", err);
+        if (!current) return;
+        console.error('Failed to load store data:', err);
         setError(err.message);
       } finally {
-        setIsLoading(false);
+        if (current) setIsLoading(false);
       }
     };
 

@@ -9,24 +9,48 @@ type RichTextEditorProps = {
   minHeight?: number;
 };
 
+function sanitizeEditorHtml(raw: string): string {
+  if (typeof window === 'undefined' || !raw) return raw;
+  const doc = new DOMParser().parseFromString(raw, 'text/html');
+  doc.querySelectorAll('script,style,iframe,object,embed,form,meta,link').forEach((el) => el.remove());
+  doc.querySelectorAll('*').forEach((el) => {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      const val = attr.value.trim();
+      if (name.startsWith('on')) {
+        el.removeAttribute(attr.name);
+      } else if ((name === 'href' || name === 'src') && !/^(https?:\/\/|mailto:|tel:|\/(?!\/))/i.test(val)) {
+        el.removeAttribute(attr.name);
+      }
+    }
+  });
+  return doc.body.innerHTML;
+}
+
 export function RichTextEditor({ value, onChange, minHeight = 280 }: RichTextEditorProps) {
   const editorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (editorRef.current && document.activeElement !== editorRef.current && editorRef.current.innerHTML !== value) {
-      editorRef.current.innerHTML = value;
+    const clean = sanitizeEditorHtml(value);
+    if (editorRef.current && document.activeElement !== editorRef.current && editorRef.current.innerHTML !== clean) {
+      editorRef.current.innerHTML = clean;
     }
   }, [value]);
 
   const command = (name: string, argument?: string) => {
     editorRef.current?.focus();
     document.execCommand(name, false, argument);
-    onChange(editorRef.current?.innerHTML || '');
+    onChange(sanitizeEditorHtml(editorRef.current?.innerHTML || ''));
   };
 
   const createLink = () => {
-    const href = window.prompt('Enter the full link URL');
-    if (href) command('createLink', href);
+    const href = window.prompt('Enter the link URL (https://..., mailto:..., or /path)')?.trim();
+    if (!href) return;
+    if (!/^(https?:\/\/|mailto:|tel:|\/(?!\/))/i.test(href)) {
+      window.alert('Please enter a valid https://, mailto:, tel:, or relative / link.');
+      return;
+    }
+    command('createLink', href);
   };
 
   const controls = [
@@ -45,10 +69,15 @@ export function RichTextEditor({ value, onChange, minHeight = 280 }: RichTextEdi
       <div className="flex flex-wrap items-center gap-1 border-b bg-muted/40 p-2">
         <select
           aria-label="Text style"
-          defaultValue="p"
-          onChange={(event) => command('formatBlock', event.target.value)}
-          className="h-8 rounded border bg-background px-2 text-sm"
+          value=""
+          onChange={(event) => {
+            if (event.target.value) command('formatBlock', event.target.value);
+          }}
+          className="h-8 rounded border bg-background px-2 text-sm text-foreground"
         >
+          <option value="" disabled>
+            Format block…
+          </option>
           <option value="p">Paragraph</option>
           <option value="h2">Heading 2</option>
           <option value="h3">Heading 3</option>
@@ -68,7 +97,7 @@ export function RichTextEditor({ value, onChange, minHeight = 280 }: RichTextEdi
         contentEditable
         suppressContentEditableWarning
         onInput={(event) => onChange(event.currentTarget.innerHTML)}
-        className="prose prose-sm max-w-none bg-background p-4 text-foreground outline-none dark:prose-invert"
+        className="max-w-none bg-background p-4 text-sm leading-relaxed text-foreground outline-none [&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:mt-3 [&_h3]:mb-1.5 [&_h3]:text-lg [&_h3]:font-semibold [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_blockquote]:border-l-2 [&_blockquote]:pl-4 [&_blockquote]:italic [&_a]:underline"
         style={{ minHeight }}
       />
     </div>

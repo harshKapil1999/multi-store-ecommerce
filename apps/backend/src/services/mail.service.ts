@@ -37,15 +37,6 @@ class MailService {
       },
     });
     this.isConfigured = true;
-
-    this.transporter.verify((error) => {
-      if (error) {
-        console.error('SMTP verification failed:', error.message);
-        return;
-      }
-
-      console.log('SMTP connection verified for transactional emails.');
-    });
   }
 
   private from(label: string, address?: string) {
@@ -54,20 +45,26 @@ class MailService {
     return `"${fromName}" <${fromAddress}>`;
   }
 
-  private async trackingUrl(orderData: any, email: string) {
+  private async storeMeta(orderData: any, email: string) {
+    const store = orderData.storeId
+      ? await Store.findById(orderData.storeId).select('name slug commerce').lean()
+      : null;
+    let trackingUrl = '';
     if (process.env.FRONTEND_ORDER_TRACKING_URL) {
-      return process.env.FRONTEND_ORDER_TRACKING_URL
+      trackingUrl = process.env.FRONTEND_ORDER_TRACKING_URL
         .replace('{orderId}', encodeURIComponent(String(orderData._id)))
         .replace('{email}', encodeURIComponent(email));
+    } else {
+      const storefrontUrl = process.env.PUBLIC_STOREFRONT_URL?.replace(/\/$/, '');
+      if (storefrontUrl && store?.slug) {
+        trackingUrl = `${storefrontUrl}/${store.slug}/order-success?orderId=${encodeURIComponent(String(orderData._id))}`;
+      }
     }
-
-    const storefrontUrl = process.env.PUBLIC_STOREFRONT_URL?.replace(/\/$/, '');
-    if (!storefrontUrl || !orderData.storeId) return '';
-
-    const store = await Store.findById(orderData.storeId).select('slug').lean();
-    if (!store?.slug) return '';
-
-    return `${storefrontUrl}/${store.slug}/order-success?orderId=${encodeURIComponent(String(orderData._id))}`;
+    return {
+      storeName: store?.name || 'Store Orders',
+      supportEmail: (store?.commerce as any)?.supportEmail as string | undefined,
+      trackingUrl,
+    };
   }
 
   private async send(mailOptions: SendMailOptions) {
@@ -121,12 +118,12 @@ class MailService {
     const items = Array.isArray(orderData.items) ? orderData.items : [];
     const shipping = orderData.shippingAddress || {};
     const orderNumber = orderData.orderNumber || orderData._id;
-    const trackingUrl = await this.trackingUrl(orderData, email);
+    const { storeName, supportEmail, trackingUrl } = await this.storeMeta(orderData, email);
 
     await this.send(
       {
-        from: this.from('Crabtile Shop Orders', process.env.MAIL_FROM_ORDERS),
-        replyTo: process.env.MAIL_REPLY_TO_ORDERS || process.env.MAIL_REPLY_TO_SUPPORT,
+        from: this.from(storeName, process.env.MAIL_FROM_ORDERS),
+        replyTo: supportEmail || process.env.MAIL_REPLY_TO_ORDERS || process.env.MAIL_REPLY_TO_SUPPORT,
         to: email,
         subject: `Order confirmation and invoice - #${orderNumber}`,
         text: `Your order #${orderNumber} is confirmed. Total: ${formatCurrency(orderData.total)}.`,
@@ -195,13 +192,14 @@ class MailService {
     const orderData = typeof order?.toObject === 'function' ? order.toObject() : order;
     const orderNumber = orderData.orderNumber || orderData._id;
     const fulfillment = orderData.fulfillment || {};
-    const trackingUrl = fulfillment.trackingUrl || await this.trackingUrl(orderData, email);
+    const { storeName, supportEmail, trackingUrl: fallbackUrl } = await this.storeMeta(orderData, email);
+    const trackingUrl = fulfillment.trackingUrl || fallbackUrl;
     const trackingDetails = [fulfillment.carrier, fulfillment.trackingNumber].filter(Boolean).join(' - ');
 
     await this.send(
       {
-        from: this.from('Crabtile Shop Orders', process.env.MAIL_FROM_ORDERS),
-        replyTo: process.env.MAIL_REPLY_TO_ORDERS || process.env.MAIL_REPLY_TO_SUPPORT,
+        from: this.from(storeName, process.env.MAIL_FROM_ORDERS),
+        replyTo: supportEmail || process.env.MAIL_REPLY_TO_ORDERS || process.env.MAIL_REPLY_TO_SUPPORT,
         to: email,
         subject: `Order #${orderNumber} is now ${orderData.status}`,
         text: `Your order #${orderNumber} status changed from ${previousStatus || 'pending'} to ${orderData.status}.${trackingDetails ? ` Tracking: ${trackingDetails}.` : ''}`,

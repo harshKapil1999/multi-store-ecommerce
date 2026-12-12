@@ -13,7 +13,12 @@ const nextConfig = {
     ] }];
   },
   transpilePackages: ['@repo/ui', '@repo/utils', '@repo/types'],
+  experimental: {
+    optimizePackageImports: ['lucide-react'],
+  },
   images: {
+    formats: ['image/avif', 'image/webp'],
+    minimumCacheTTL: 3600,
     remotePatterns: [
       {
         protocol: 'https',

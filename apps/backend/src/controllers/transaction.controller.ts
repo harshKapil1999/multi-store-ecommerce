@@ -9,13 +9,18 @@ const getAccessibleStoreIds = async (req: AuthRequest) => {
   return stores.map((store) => String(store._id));
 };
 
+const TRANSACTION_STATUSES = new Set(['created', 'authorized', 'captured', 'failed', 'refunded']);
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 export const getAllTransactions = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const { page = 1, limit = 20, status, storeId } = req.query;
+    const { page = 1, limit = 20, status, storeId, search } = req.query;
+    const safePage = Math.max(1, Math.floor(Number(page) || 1));
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(Number(limit) || 20)));
     const query: any = {};
 
-    if (status) query.status = status;
-    if (storeId) query.storeId = storeId;
+    if (typeof status === 'string' && TRANSACTION_STATUSES.has(status)) query.status = status;
+    if (typeof storeId === 'string' && storeId) query.storeId = storeId;
 
     const accessibleStoreIds = await getAccessibleStoreIds(req);
     if (accessibleStoreIds) {
@@ -26,24 +31,33 @@ export const getAllTransactions = async (req: AuthRequest, res: Response, next: 
       query.storeId = storeId ? String(storeId) : { $in: accessibleStoreIds };
     }
 
-    const transactions = await Transaction.find(query)
-      .limit(Math.min(100, Math.max(1, Math.floor(Number(limit) || 20))))
-      .skip(
-        (Math.max(1, Math.floor(Number(page) || 1)) - 1) *
-          Math.min(100, Math.max(1, Math.floor(Number(limit) || 20)))
-      )
-      .sort({ createdAt: -1 });
+    const term = typeof search === 'string' ? search.trim().slice(0, 80) : '';
+    if (term) {
+      const pattern = { $regex: escapeRegex(term), $options: 'i' };
+      query.$or = [
+        { razorpayPaymentId: pattern },
+        { razorpayOrderId: pattern },
+        { orderId: pattern },
+        { email: pattern },
+      ];
+    }
 
-    const total = await Transaction.countDocuments(query);
+    const [transactions, total] = await Promise.all([
+      Transaction.find(query)
+        .limit(safeLimit)
+        .skip((safePage - 1) * safeLimit)
+        .sort({ createdAt: -1 }),
+      Transaction.countDocuments(query),
+    ]);
 
     res.json({
       success: true,
       data: {
         data: transactions,
         total,
-        page: Number(page),
-        limit: Number(limit),
-        totalPages: Math.ceil(total / Number(limit)),
+        page: safePage,
+        limit: safeLimit,
+        totalPages: Math.ceil(total / safeLimit),
       },
     });
   } catch (error) {
@@ -77,7 +91,9 @@ export const getTransactionsByStore = async (
 ) => {
   try {
     const { storeId } = req.params;
-    const { page = 1, limit = 20, status } = req.query;
+    const { page = 1, limit = 20, status, search } = req.query;
+    const safePage = Math.max(1, Math.floor(Number(page) || 1));
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(Number(limit) || 20)));
 
     {
       const accessibleStoreIds = await getAccessibleStoreIds(req);
@@ -87,26 +103,35 @@ export const getTransactionsByStore = async (
     }
 
     const query: any = { storeId };
-    if (status) query.status = status;
+    if (typeof status === 'string' && TRANSACTION_STATUSES.has(status)) query.status = status;
 
-    const transactions = await Transaction.find(query)
-      .limit(Math.min(100, Math.max(1, Math.floor(Number(limit) || 20))))
-      .skip(
-        (Math.max(1, Math.floor(Number(page) || 1)) - 1) *
-          Math.min(100, Math.max(1, Math.floor(Number(limit) || 20)))
-      )
-      .sort({ createdAt: -1 });
+    const term = typeof search === 'string' ? search.trim().slice(0, 80) : '';
+    if (term) {
+      const pattern = { $regex: escapeRegex(term), $options: 'i' };
+      query.$or = [
+        { razorpayPaymentId: pattern },
+        { razorpayOrderId: pattern },
+        { orderId: pattern },
+        { email: pattern },
+      ];
+    }
 
-    const total = await Transaction.countDocuments(query);
+    const [transactions, total] = await Promise.all([
+      Transaction.find(query)
+        .limit(safeLimit)
+        .skip((safePage - 1) * safeLimit)
+        .sort({ createdAt: -1 }),
+      Transaction.countDocuments(query),
+    ]);
 
     res.json({
       success: true,
       data: {
         data: transactions,
         total,
-        page: Number(page),
-        limit: Number(limit),
-        totalPages: Math.ceil(total / Number(limit)),
+        page: safePage,
+        limit: safeLimit,
+        totalPages: Math.ceil(total / safeLimit),
       },
     });
   } catch (error) {

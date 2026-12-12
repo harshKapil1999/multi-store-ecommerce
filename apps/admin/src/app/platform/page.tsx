@@ -161,7 +161,10 @@ export default function PlatformDashboard() {
             Refresh registry
           </button>
         </div>
-        <div className="merchant-stat-grid">
+        <div
+          className="merchant-stat-grid"
+          style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}
+        >
           <div className="merchant-panel merchant-stat">
             <div>Stores</div>
             <strong>{stores.length}</strong>
@@ -226,9 +229,18 @@ export default function PlatformDashboard() {
                     <td className="pr-5">{store.active ? 'Live' : 'Paused / suspended'}</td>
                     <td>
                       <button
+                        type="button"
                         className="merchant-secondary"
                         disabled={busy}
                         onClick={async () => {
+                          const actionLabel = store.active ? 'suspend' : 'restore';
+                          if (
+                            !window.confirm(
+                              `Are you sure you want to ${actionLabel} "${store.name}" (/${store.slug})?`
+                            )
+                          ) {
+                            return;
+                          }
                           setBusy(true);
                           setError('');
                           try {

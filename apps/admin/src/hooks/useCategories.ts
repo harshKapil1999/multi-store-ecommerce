@@ -21,9 +21,15 @@ export const useCategories = (storeId: string, featured?: boolean) => {
         : `/stores/${storeId}/categories`;
       if (featured) return (await apiClient.get(endpoint)).data.data;
       const first = (await apiClient.get(`${endpoint}?limit=100&page=1`)).data.data;
-      const all = [...first.data];
-      for (let page = 2; page <= first.totalPages; page++) all.push(...(await apiClient.get(`${endpoint}?limit=100&page=${page}`)).data.data.data);
-      return {...first, data: all};
+      const initial = Array.isArray(first?.data) ? first.data : [];
+      const totalPages = Number(first?.totalPages || 1);
+      if (totalPages <= 1) return { ...first, data: initial };
+      const restPages = await Promise.all(
+        Array.from({ length: totalPages - 1 }, (_, i) =>
+          apiClient.get(`${endpoint}?limit=100&page=${i + 2}`).then((r) => r.data?.data?.data || [])
+        )
+      );
+      return { ...first, data: [...initial, ...restPages.flat()] };
     },
     enabled: !!storeId,
   });
@@ -61,7 +67,10 @@ export const useCreateCategory = (storeId: string) => {
       queryClient.invalidateQueries({
         queryKey: [...CATEGORIES_QUERY_KEY, storeId],
       });
-      queryClient.setQueryData([...CATEGORIES_QUERY_KEY, storeId, data._id], data);
+      if (data?.data?._id) {
+        queryClient.setQueryData([...CATEGORIES_QUERY_KEY, storeId, data.data._id], data);
+      }
+      queryClient.invalidateQueries({ queryKey: ['store-stats', storeId] });
     },
     onError: (error: any) => {
       const message = error.response?.data?.message || 'Failed to create category';
@@ -101,21 +110,25 @@ export const useUpdateCategory = (storeId: string, categoryId: string) => {
 /**
  * Delete category
  */
-export const useDeleteCategory = (storeId: string, categoryId: string) => {
+export const useDeleteCategory = (storeId: string, categoryId?: string) => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async () => {
-      await apiClient.delete(`/stores/${storeId}/categories/${categoryId}`);
+    mutationFn: async (targetId?: string) => {
+      const id = targetId || categoryId;
+      if (!id) throw new Error('Category ID is required');
+      await apiClient.delete(`/stores/${storeId}/categories/${id}`);
+      return id;
     },
-    onSuccess: () => {
+    onSuccess: (deletedId) => {
       toast.success('Category deleted successfully!');
       queryClient.removeQueries({
-        queryKey: [...CATEGORIES_QUERY_KEY, storeId, categoryId],
+        queryKey: [...CATEGORIES_QUERY_KEY, storeId, deletedId],
       });
       queryClient.invalidateQueries({
         queryKey: [...CATEGORIES_QUERY_KEY, storeId],
       });
+      queryClient.invalidateQueries({ queryKey: ['store-stats', storeId] });
     },
     onError: (error: any) => {
       const message = error.response?.data?.message || 'Failed to delete category';

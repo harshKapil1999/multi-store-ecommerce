@@ -44,19 +44,27 @@ export async function shiprocketRequest(endpoint: string, body?: unknown): Promi
     catch { throw new AppError('Shiprocket response was not received. Reconcile the shipment before retrying.', 502); }
     if (response.status === 401 && attempt === 0) { memoryToken = undefined; continue; }
     const data = await response.json().catch(() => null) as any;
-    if (!response.ok || !data || data.status_code >= 400) throw new AppError('Shiprocket could not complete this request. Check the shipment in its dashboard.', 502);
+    if (!response.ok || !data || data.status_code >= 400) {
+      const status = response.status === 400 || response.status === 422 || data?.status_code === 422 ? 422 : 502;
+      const detail = typeof data?.message === 'string' && status === 422 ? data.message : 'Shiprocket could not complete this request. Check the shipment in its dashboard.';
+      throw new AppError(detail, status);
+    }
     return data;
   }
   throw new AppError('Shiprocket authentication failed.', 503);
 }
 export function shipmentPayload(order: Order, parcel: Parcel) {
+  const normalizeIndianPhone = (raw?: string) => {
+    const digits = String(raw || '').replace(/\D/g, '');
+    return digits.length >= 10 ? digits.slice(-10) : digits;
+  };
   const addressFields = (prefix: string, address: Order['shippingAddress']) => ({
     [`${prefix}_customer_name`]: address.firstName, [`${prefix}_last_name`]: address.lastName,
     [`${prefix}_address`]: address.address1, [`${prefix}_address_2`]: address.address2 || '',
     [`${prefix}_city`]: address.city, [`${prefix}_state`]: address.state,
     [`${prefix}_country`]: address.country === 'IN' ? 'India' : address.country,
     [`${prefix}_pincode`]: address.postalCode, [`${prefix}_email`]: order.customer.email,
-    [`${prefix}_phone`]: address.phone || order.customer.phone,
+    [`${prefix}_phone`]: normalizeIndianPhone(address.phone || order.customer.phone),
   });
   if (!/^\d{6}$/.test(order.shippingAddress.postalCode)) throw new AppError('A valid Indian delivery pincode is required.', 400);
   return {

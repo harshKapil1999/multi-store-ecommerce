@@ -19,14 +19,16 @@ export const register = async (req: Request, res: Response, next: NextFunction) 
       throw new AppError('Validation failed', 400);
     }
 
-    const { email, password, name, otp } = req.body;
-    await consumeOtp(email, otp);
+    const { password, name, otp } = req.body;
+    const email = String(req.body.email || '').trim().toLowerCase();
 
-    // Check if user exists
+    // Check if user exists before consuming the OTP
     const existingUser = await User.findOne({ email });
     if (existingUser) {
       throw new AppError('Email already registered', 400);
     }
+
+    await consumeOtp(email, otp);
 
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -69,7 +71,8 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
       throw new AppError('Validation failed', 400);
     }
 
-    const { email, password } = req.body;
+    const { password } = req.body;
+    const email = String(req.body.email || '').trim().toLowerCase();
 
     // Find user
     const user = await User.findOne({ email });
@@ -343,11 +346,15 @@ export const updateAddress = async (req: AuthRequest, res: Response, next: NextF
     const address = addresses.find((entry: any) => entry._id === req.params.addressId);
     if (!address) throw new AppError('Address not found', 404);
     const nextAddress = normalizeAddress({ ...address, ...req.body });
-    if (nextAddress.isDefault)
+    if (nextAddress.isDefault) {
       addresses.forEach((item: any) => {
         item.isDefault = false;
       });
+    }
     Object.assign(address, nextAddress);
+    if (addresses.length > 0 && !addresses.some((item: any) => item.isDefault)) {
+      addresses[0].isDefault = true;
+    }
     await user.save();
     res.json({ success: true, data: user.addresses });
   } catch (error) {

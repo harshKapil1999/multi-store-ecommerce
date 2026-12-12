@@ -120,7 +120,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           onClick={() => setOpen(false)}
         />
       )}
-      <aside className={`merchant-sidebar ${open ? 'is-open' : ''}`}>
+      <aside className={`merchant-sidebar print:hidden ${open ? 'is-open' : ''}`}>
         <Link href="/dashboard" className="merchant-brand">
           <span>
             <Store size={21} />
@@ -173,7 +173,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           ))}
         </nav>
         <div className="merchant-sidebar-bottom">
-          <Link href="/dashboard/profile">
+          <Link href="/dashboard/profile" onClick={() => setOpen(false)}>
             <User size={17} />
             Account settings
           </Link>
@@ -184,7 +184,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </div>
       </aside>
       <div className="merchant-main">
-        <header className="merchant-topbar">
+        <header className="merchant-topbar print:hidden">
           <div>
             <button
               className="merchant-menu"
@@ -202,7 +202,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     ? 'Storefront editor'
                     : pathname.includes('/billboards')
                       ? 'Banners'
-                    : pathname.split('/')[2]?.replaceAll('-', ' ')}
+                      : pathname.includes('/categories')
+                        ? 'Collections'
+                        : pathname.includes('/transactions')
+                          ? 'Payments'
+                          : pathname.includes('/stores')
+                            ? 'Store settings'
+                            : pathname.includes('/pages')
+                              ? 'Pages & policies'
+                              : pathname.includes('/subscribers')
+                                ? 'Email subscribers'
+                                : pathname.includes('/profile')
+                                  ? 'Account settings'
+                                  : pathname.split('/')[2]?.replaceAll('-', ' ')}
               </strong>
             </span>
           </div>
@@ -239,7 +251,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           )}
           {children}
         </main>
-        <footer className="merchant-workspace-footer">
+        <footer className="merchant-workspace-footer print:hidden">
           Made for your everyday business.<span>Crabtile Merchant</span>
         </footer>
       </div>

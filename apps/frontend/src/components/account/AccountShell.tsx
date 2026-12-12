@@ -17,7 +17,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
 
   if (!isAuthenticated || !user) {
     return (
-      <main className="mx-auto flex min-h-[65vh] max-w-xl items-center px-4 py-20 text-center">
+      <div className="mx-auto flex min-h-[65vh] max-w-xl items-center px-4 py-20 text-center">
         <div className="w-full">
           <UserRound className="mx-auto h-12 w-12" />
           <h1 className="mt-6 text-4xl font-black tracking-tight">Your account</h1>
@@ -25,7 +25,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
           <Button className="mt-8 rounded-full px-10" onClick={() => setShowLogin(true)}>Sign in with email</Button>
           <OtpModal isOpen={showLogin} onClose={() => setShowLogin(false)} onSuccess={() => setShowLogin(false)} />
         </div>
-      </main>
+      </div>
     );
   }
 
@@ -37,7 +37,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
   ];
 
   return (
-    <main className="mx-auto min-h-[70vh] max-w-7xl px-4 py-10 md:px-8">
+    <div className="mx-auto min-h-[70vh] max-w-7xl px-4 py-10 md:px-8">
       <div className="mb-8 flex items-end justify-between gap-4">
         <div>
           <p className="text-sm text-gray-500 dark:text-gray-400">Signed in as {user.email}</p>
@@ -60,6 +60,6 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
         </nav>
         <section className="min-w-0">{children}</section>
       </div>
-    </main>
+    </div>
   );
 }

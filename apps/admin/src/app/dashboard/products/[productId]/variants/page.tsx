@@ -1,10 +1,9 @@
 'use client';
 
 import { use, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { useSelectedStore } from '@/contexts/store-context';
 import { useProduct } from '@/hooks/useProducts';
-import { Card, Button, FormInput } from '@/components/index';
+import { Card, Button } from '@/components/index';
 import { ArrowLeft, Plus, Edit2, Trash2, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { VariantForm } from './variant-form';
@@ -20,26 +19,30 @@ export default function ProductVariantsPage({
   params: Promise<{ productId: string }> 
 }) {
   const { productId } = use(params);
-  const router = useRouter();
   const { selectedStoreId } = useSelectedStore();
   const queryClient = useQueryClient();
   const { data: productData, isLoading: productLoading } = useProduct(selectedStoreId || '', productId);
-  const  [isFormOpen, setIsFormOpen] = useState(false);
+  const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingVariant, setEditingVariant] = useState<ProductVariant | null>(null);
   const [isBulkCreatorOpen, setIsBulkCreatorOpen] = useState(false);
 
   const product = productData?.data;
 
   // Fetch variants
-  const { data: variantsData, isLoading: variantsLoading } = useQuery({
-    queryKey: ['variants', productId],
+  const {
+    data: variantsData,
+    isLoading: variantsLoading,
+    isError: variantsError,
+    refetch: refetchVariants,
+  } = useQuery({
+    queryKey: ['variants', selectedStoreId, productId],
     queryFn: async () => {
       const response = await api.get(`/products/${productId}/variants`);
       // axios wraps response in .data, backend wraps in { success, data }
       const result = response.data?.data || response.data || [];
       return Array.isArray(result) ? result : [];
     },
-    enabled: !!productId,
+    enabled: Boolean(selectedStoreId && productId && product?.hasVariants),
   });
 
   const variants = variantsData || [];
@@ -51,10 +54,10 @@ export default function ProductVariantsPage({
     },
     onSuccess: () => {
       toast.success('Variant deleted successfully');
-      queryClient.invalidateQueries({ queryKey: ['variants', productId] });
+      queryClient.invalidateQueries({ queryKey: ['variants', selectedStoreId, productId] });
     },
     onError: (error: any) => {
-      toast.error(error.message || 'Failed to delete variant');
+      toast.error(error.response?.data?.message || error.message || 'Failed to delete variant');
     },
   });
 
@@ -143,14 +146,15 @@ export default function ProductVariantsPage({
             onClose={() => setIsBulkCreatorOpen(false)}
             onSuccess={() => {
               setIsBulkCreatorOpen(false);
-              queryClient.invalidateQueries({ queryKey: ['variants', productId] });
+              queryClient.invalidateQueries({ queryKey: ['variants', selectedStoreId, productId] });
             }}
           />
         )}
 
         {isFormOpen && (
-          <VariantForm 
-            productId={productId} 
+          <VariantForm
+            key={editingVariant?._id || 'new'}
+            productId={productId}
             storeId={selectedStoreId}
             product={product}
             variant={editingVariant}
@@ -161,7 +165,7 @@ export default function ProductVariantsPage({
             onSuccess={() => {
               setIsFormOpen(false);
               setEditingVariant(null);
-              queryClient.invalidateQueries({ queryKey: ['variants', productId] });
+              queryClient.invalidateQueries({ queryKey: ['variants', selectedStoreId, productId] });
             }}
           />
         )}
@@ -169,6 +173,15 @@ export default function ProductVariantsPage({
         {variantsLoading ? (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+          </div>
+        ) : variantsError ? (
+          <div className="rounded-lg border border-red-200 bg-red-50/70 p-6 text-center dark:border-red-900 dark:bg-red-950/30">
+            <p className="text-sm text-red-700 dark:text-red-300">
+              Failed to load variants for this product.
+            </p>
+            <Button variant="outline" size="sm" className="mt-3" onClick={() => refetchVariants()}>
+              Try Again
+            </Button>
           </div>
         ) : variants.length === 0 ? (
           <div className="text-center py-12">
@@ -198,46 +211,51 @@ export default function ProductVariantsPage({
                           <img src={variant.images[0]} alt="" className="w-full h-full object-cover" />
                         </div>
                       ) : (
-                        <div className="w-10 h-10 rounded border bg-gray-50 flex items-center justify-center text-[10px] text-gray-400">
+                        <div className="w-10 h-10 rounded border bg-muted flex items-center justify-center text-[10px] text-muted-foreground">
                           No Image
                         </div>
                       )}
                     </td>
                     <td className="py-3 px-4 font-medium">{variant.name}</td>
-                    <td className="py-3 px-4 text-sm text-gray-500">{variant.sku}</td>
-                    <td className="py-3 px-4 font-bold">₹{variant.price.toLocaleString()}</td>
-                    <td className="py-3 px-4 text-sm text-gray-400">
-                      {variant.compareAtPrice ? `₹${variant.compareAtPrice.toLocaleString()}` : '-'}
+                    <td className="py-3 px-4 text-sm text-muted-foreground font-mono">{variant.sku}</td>
+                    <td className="py-3 px-4 font-bold">₹{variant.price.toLocaleString('en-IN')}</td>
+                    <td className="py-3 px-4 text-sm text-muted-foreground">
+                      {variant.compareAtPrice ? `₹${variant.compareAtPrice.toLocaleString('en-IN')}` : '-'}
                     </td>
                     <td className="py-3 px-4">
-                      <span className={variant.stock > 0 ? 'text-green-600' : 'text-red-600'}>
+                      <span className={variant.stock > 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}>
                         {variant.stock}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-sm">
                       {Object.entries(variant.attributes).map(([key, value]) => (
-                        <div key={key} className="text-gray-600">
-                          <span className="font-medium">{key}:</span> {value}
+                        <div key={key} className="text-muted-foreground">
+                          <span className="font-medium text-foreground">{key}:</span> {value}
                         </div>
                       ))}
                     </td>
                     <td className="py-3 px-4 text-right space-x-2">
                       <button
+                        type="button"
+                        aria-label={`Edit ${variant.name}`}
                         onClick={() => {
                           setEditingVariant(variant);
                           setIsFormOpen(true);
                         }}
-                        className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-800"
+                        className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
                       >
                         <Edit2 className="h-4 w-4" />
                       </button>
                       <button
+                        type="button"
+                        aria-label={`Delete ${variant.name}`}
+                        disabled={deleteVariantMutation.isPending}
                         onClick={() => {
                           if (confirm('Are you sure you want to delete this variant?')) {
                             deleteVariantMutation.mutate(variant._id);
                           }
                         }}
-                        className="inline-flex items-center gap-2 text-red-600 hover:text-red-800"
+                        className="inline-flex items-center gap-2 text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 disabled:opacity-50"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

@@ -36,6 +36,7 @@ export default function Profile() {
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
+          setMessage('');
           setError('');
           try {
             const response = await apiClient.put('/users/profile', { name });
@@ -70,6 +71,7 @@ export default function Profile() {
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
+          setMessage('');
           setError('');
           try {
             await apiClient.put('/users/password', { currentPassword, newPassword });
@@ -123,11 +125,12 @@ export default function Profile() {
           disabled={busy}
           onClick={async () => {
             setBusy(true);
+            setMessage('');
             setError('');
             try {
               await sendAdminPasswordReset(user!.email);
               setMessage(
-                'If your account uses Firebase email sign in, a reset link has been sent.'
+                'If this email is registered with legacy sign-in, a password reset link has been sent.'
               );
             } catch {
               setError('Unable to send a reset link.');
@@ -136,7 +139,7 @@ export default function Profile() {
             }
           }}
         >
-          Reset a legacy Firebase password
+          Send password reset email
         </button>
       </form>
     </div>

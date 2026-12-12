@@ -1,7 +1,7 @@
 import * as shipping from '../controllers/shipping.controller';
 import { Router } from 'express';
 import * as orderController from '../controllers/order.controller';
-import { authenticate, authorize, optionalAuthenticate } from '../middleware/auth';
+import { authenticate, authorize } from '../middleware/auth';
 
 const router: Router = Router();
 
@@ -22,5 +22,6 @@ router.post('/:id/shipment', authorize('admin', 'store_owner'), shipping.createS
 router.post('/:id/shipment/:action', authorize('admin', 'store_owner'), shipping.shipmentAction);
 router.get('/:id', orderController.getOrderById);
 router.put('/:id/status', authorize('admin', 'store_owner'), orderController.updateOrderStatus);
+router.post('/:id/reconcile-inventory', authorize('admin', 'store_owner'), orderController.reconcileOrderInventory);
 
 export default router;

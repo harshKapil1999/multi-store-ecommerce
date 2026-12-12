@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { storeHref } from '@repo/utils';
 import { useStore } from '@/lib/store-context';
 export function Footer() {
   const { store } = useStore();
@@ -41,9 +42,11 @@ export function Footer() {
             <div key={index}>
               <h2 className="mb-5 text-sm font-semibold">{section.title}</h2>
               <ul className="space-y-3 text-sm text-white/60">
-                {section.links.map((link, index) => (
-                  <li key={index}>
-                    <Link href={link.href}>{link.label}</Link>
+                {section.links.map((link, linkIdx) => (
+                  <li key={linkIdx}>
+                    <Link href={storeHref(link.href, store.slug)} className="hover:text-white transition-colors">
+                      {link.label}
+                    </Link>
                   </li>
                 ))}
               </ul>
@@ -53,14 +56,16 @@ export function Footer() {
             <h2 className="mb-5 text-sm font-semibold">Your account</h2>
             <ul className="space-y-3 text-sm text-white/60">
               <li>
-                <Link href={`${base}/account/orders`}>Your orders</Link>
+                <Link href={`${base}/account/orders`} className="hover:text-white transition-colors">Your orders</Link>
               </li>
               <li>
-                <Link href={`${base}/account`}>Your account</Link>
+                <Link href={`${base}/account`} className="hover:text-white transition-colors">Your account</Link>
               </li>
               {store.footer?.bottomLinks?.map((link, index) => (
                 <li key={index}>
-                  <Link href={link.href}>{link.label}</Link>
+                  <Link href={storeHref(link.href, store.slug)} className="hover:text-white transition-colors">
+                    {link.label}
+                  </Link>
                 </li>
               ))}
             </ul>

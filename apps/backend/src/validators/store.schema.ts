@@ -2,8 +2,19 @@ import { z } from 'zod';
 
 export const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-// Helper for optional URL fields that transforms empty strings to undefined
-const optionalUrl = z.string().url().optional().or(z.literal(''));
+// Helper for optional URL fields that allows empty string (to clear) or safe HTTPS/local paths
+const optionalUrl = z
+  .string()
+  .refine(
+    (value) =>
+      !value ||
+      /^https:\/\//i.test(value) ||
+      /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(value) ||
+      /^\/(?!\/)[^\\\s]+$/.test(value),
+    'Use an HTTPS URL or local image path'
+  )
+  .optional()
+  .or(z.literal(''));
 const optionalString = z.string().optional().or(z.literal(''));
 const safeHref = z
   .string()
@@ -84,6 +95,25 @@ export const pageSectionsSchema = z
     'A page can have one product catalog'
   );
 
+const commerceBaseSchema = z.object({
+  businessName: z.string().trim().min(1).max(120),
+  supportEmail: z.string().email().max(254),
+  grievanceName: z.string().max(120).optional(),
+  grievanceEmail: z.string().email().or(z.literal('')).optional(),
+  gstin: z.string().max(15).optional(),
+  supportPhone: z.string().max(30).optional(),
+  businessAddress: z.string().trim().min(1).max(500),
+  shippingFee: z.number().nonnegative().max(10000),
+  freeShippingThreshold: z.number().nonnegative().max(1000000),
+  codEnabled: z.boolean(),
+  onlinePaymentsEnabled: z.boolean().optional(),
+  processingDays: z.number().int().min(0).max(30),
+  deliveryMinDays: z.number().int().min(1).max(60),
+  deliveryMaxDays: z.number().int().min(1).max(90),
+  returnDays: z.number().int().min(1).max(365),
+  refundDays: z.number().int().min(1).max(60),
+});
+
 export const createStoreSchema = z.object({
   name: z.string().min(1, 'name is required').max(120),
   slug: z
@@ -94,25 +124,7 @@ export const createStoreSchema = z.object({
   description: optionalString,
   logo: optionalUrl,
   domain: optionalString,
-  commerce: z
-    .object({
-      businessName: z.string().trim().min(1).max(120),
-      supportEmail: z.string().email().max(254),
-      grievanceName: z.string().max(120).optional(),
-      grievanceEmail: z.string().email().or(z.literal('')).optional(),
-      gstin: z.string().max(15).optional(),
-      supportPhone: z.string().max(30).optional(),
-      businessAddress: z.string().trim().min(1).max(500),
-      shippingFee: z.number().nonnegative().max(10000),
-      freeShippingThreshold: z.number().nonnegative().max(1000000),
-      codEnabled: z.boolean(),
-      onlinePaymentsEnabled: z.boolean().optional(),
-      processingDays: z.number().int().min(0).max(30),
-      deliveryMinDays: z.number().int().min(1).max(60),
-      deliveryMaxDays: z.number().int().min(1).max(90),
-      returnDays: z.number().int().min(1).max(365),
-      refundDays: z.number().int().min(1).max(60),
-    })
+  commerce: commerceBaseSchema
     .refine(
       (value) => value.deliveryMaxDays >= value.deliveryMinDays,
       'Maximum delivery days must be at least the minimum'
@@ -182,7 +194,18 @@ export const createStoreSchema = z.object({
     .optional(),
 });
 
-export const updateStoreSchema = createStoreSchema.partial();
+export const updateStoreSchema = createStoreSchema.partial().extend({
+  commerce: commerceBaseSchema
+    .partial()
+    .refine(
+      (value) =>
+        value.deliveryMinDays === undefined ||
+        value.deliveryMaxDays === undefined ||
+        value.deliveryMaxDays >= value.deliveryMinDays,
+      'Maximum delivery days must be at least the minimum'
+    )
+    .optional(),
+});
 
 export const toggleStoreSchema = z.object({
   isActive: z.boolean().optional(), // if omitted, will toggle

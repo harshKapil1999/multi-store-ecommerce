@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { useStore } from '@/lib/store-context';
 import { useWishlist } from '@/lib/wishlist-store';
 import { useCart } from '@/lib/cart-store';
+import { toast } from 'sonner';
 
 export default function WishlistPage() {
   const { store } = useStore();
@@ -17,8 +18,8 @@ export default function WishlistPage() {
   const storeItems = items.filter((item) => item.storeId === store._id);
 
   return (
-    <div className="min-h-screen bg-white pt-20 text-gray-950 dark:bg-black dark:text-white">
-      <main className="container mx-auto max-w-7xl px-4 py-10 md:px-8 md:py-14">
+    <div className="min-h-screen bg-white pt-10 text-gray-950 dark:bg-black dark:text-white">
+      <div className="container mx-auto max-w-7xl px-4 py-10 md:px-8 md:py-14">
         <div className="mb-10 flex items-end justify-between gap-4">
           <div>
             <p className="mb-2 text-sm font-semibold uppercase text-gray-500">Saved for later</p>
@@ -53,16 +54,30 @@ export default function WishlistPage() {
                     <p className="mt-1 text-sm text-gray-500">₹{product.sellingPrice.toLocaleString('en-IN')}</p>
                   </div>
                   <button
-                    onClick={() => removeItem(store._id, product._id)}
+                    type="button"
+                    onClick={() => {
+                      removeItem(store._id, product._id);
+                      toast.success(`${product.name} removed from wishlist`);
+                    }}
                     className="rounded-full p-2 hover:bg-gray-100 dark:hover:bg-white/10"
                     aria-label={`Remove ${product.name} from wishlist`}
                   >
                     <Trash2 className="h-5 w-5" />
                   </button>
                 </div>
-                {!product.hasVariants && (
+                {product.hasVariants ? (
+                  <Link href={`/${store.slug}/product/${product.slug}`} className="mt-4 block">
+                    <Button variant="outline" className="w-full rounded-full">
+                      Select options
+                    </Button>
+                  </Link>
+                ) : (
                   <Button
-                    onClick={() => addItem(product)}
+                    type="button"
+                    onClick={() => {
+                      addItem(product);
+                      toast.success(`${product.name} added to your bag`);
+                    }}
                     disabled={product.stock <= 0}
                     variant="outline"
                     className="mt-4 w-full rounded-full"
@@ -75,7 +90,7 @@ export default function WishlistPage() {
             ))}
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 }

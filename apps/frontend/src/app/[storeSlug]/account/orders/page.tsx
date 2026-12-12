@@ -30,7 +30,7 @@ const statusStyles: Record<string, string> = {
 export default function AccountOrdersPage() {
   const params = useParams<{ storeSlug: string }>();
   const { isAuthenticated } = useAuth();
-  const { store } = useStore();
+  const { store, isLoading: storeLoading } = useStore();
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -38,26 +38,36 @@ export default function AccountOrdersPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (storeLoading) return;
+    let active = true;
+
     const fetchOrders = async () => {
       if (!isAuthenticated || !store?._id) {
-        setLoading(false);
+        if (active) setLoading(false);
         return;
       }
 
       try {
         setLoading(true);
-        const response = await api.get<OrdersResponse>(`/orders?storeId=${store._id}&page=${page}&limit=20`);
-        setTotalPages(response.totalPages || 1); setError(null);
+        const response = await api.get<OrdersResponse>(
+          `/orders?storeId=${encodeURIComponent(store._id)}&scope=customer&page=${page}&limit=20`
+        );
+        if (!active) return;
+        setTotalPages(response.totalPages || 1);
+        setError(null);
         setOrders(Array.isArray(response.data) ? response.data : []);
       } catch (fetchError: any) {
-        setError(fetchError.message || 'Failed to load orders');
+        if (active) setError(fetchError.message || 'Failed to load orders');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
-    fetchOrders();
-  }, [isAuthenticated, store?._id, page]);
+    void fetchOrders();
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, store?._id, storeLoading, page]);
 
   if (!isAuthenticated) {
     return (
@@ -75,10 +85,10 @@ export default function AccountOrdersPage() {
     );
   }
 
-  if (loading) {
+  if (loading || storeLoading) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
-        <div className="w-8 h-8 border-4 border-black border-t-transparent rounded-full animate-spin" />
+        <div className="w-8 h-8 border-4 border-black dark:border-white border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -176,6 +186,17 @@ export default function AccountOrdersPage() {
             </Link>
           ))}
         </div>
+      )}
+      {totalPages > 1 && (
+        <nav aria-label="Order pages bottom" className="flex items-center justify-between pt-2">
+          <Button variant="outline" disabled={page === 1} onClick={() => setPage(page - 1)}>
+            Previous
+          </Button>
+          <span className="text-sm text-gray-500">Page {page} of {totalPages}</span>
+          <Button variant="outline" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
+            Next
+          </Button>
+        </nav>
       )}
     </div>
   );

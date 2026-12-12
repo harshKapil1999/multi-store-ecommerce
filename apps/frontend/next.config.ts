@@ -1,6 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  experimental: {
+    optimizePackageImports: ['lucide-react'],
+  },
   async headers() {
     const security = { source: '/:path*', headers: [
       { key: 'X-Content-Type-Options', value: 'nosniff' },
@@ -16,20 +19,22 @@ const nextConfig = {
       { type: 'header' as const, key: 'rsc' },
       { type: 'query' as const, key: '_rsc' },
     ];
-    const storefrontCache = [{ key: 'Vercel-CDN-Cache-Control', value: 'public, s-maxage=20' }];
+    const storefrontCache = [
+      { key: 'Vercel-CDN-Cache-Control', value: 'public, s-maxage=30, stale-while-revalidate=120' },
+    ];
     return [
       security,
-      { source: '/chai', missing: anonymousHtml, headers: storefrontCache },
-      {
-        source: '/',
-        has: [{ type: 'host' as const, value: 'chai.crabtile.com' }],
-        missing: anonymousHtml,
-        headers: storefrontCache,
-      },
+      { source: '/', missing: anonymousHtml, headers: storefrontCache },
+      { source: '/:storeSlug', missing: anonymousHtml, headers: storefrontCache },
+      { source: '/:storeSlug/products', missing: anonymousHtml, headers: storefrontCache },
+      { source: '/:storeSlug/category/:categorySlug', missing: anonymousHtml, headers: storefrontCache },
+      { source: '/:storeSlug/product/:productSlug', missing: anonymousHtml, headers: storefrontCache },
     ];
   },
   transpilePackages: ['@repo/ui', '@repo/utils', '@repo/types'],
   images: {
+    formats: ['image/avif', 'image/webp'],
+    minimumCacheTTL: 3600,
     remotePatterns: [
       {
         protocol: 'https',

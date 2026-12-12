@@ -1,5 +1,6 @@
 import { startSession } from '../config/database';
 import { bannerPlacementContext, setBannerPlacements } from '../services/banner-placements.service';
+import { pruneDeletedResource } from '../services/section-resources.service';
 import { Category } from '../models/category.model';
 import { canReadDrafts } from '../middleware/store-context';
 import { Response, NextFunction } from 'express';
@@ -22,18 +23,19 @@ export const listBillboards = async (req: AuthRequest, res: Response, next: Next
       filter.categoryId = categoryId === 'null' ? null : categoryId;
     }
 
-    const [billboards, total] = await Promise.all([
+    const safePage = Math.max(1, Math.floor(Number(page) || 1));
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(Number(limit) || 20)));
+    const includePlacements = canReadDrafts(req);
+
+    const [billboards, total, placements] = await Promise.all([
       Billboard.find(filter)
         .sort({ order: 1 })
-        .limit(Math.min(100, Math.max(1, Math.floor(Number(limit) || 20))))
-        .skip(
-          (Math.max(1, Math.floor(Number(page) || 1)) - 1) *
-            Math.min(100, Math.max(1, Math.floor(Number(limit) || 20)))
-        ),
+        .limit(safeLimit)
+        .skip((safePage - 1) * safeLimit),
       Billboard.countDocuments(filter),
+      includePlacements ? bannerPlacementContext(storeId) : Promise.resolve(undefined),
     ]);
 
-    const placements = canReadDrafts(req) ? await bannerPlacementContext(storeId) : undefined;
     res.json({
       success: true,
       data: {
@@ -42,9 +44,9 @@ export const listBillboards = async (req: AuthRequest, res: Response, next: Next
           ...(placements ? { placements: placements(banner._id) } : {}),
         })),
         total,
-        page: Number(page),
-        limit: Number(limit),
-        totalPages: Math.ceil(total / Number(limit)),
+        page: safePage,
+        limit: safeLimit,
+        totalPages: Math.ceil(total / safeLimit),
       },
     });
   } catch (error) {
@@ -112,26 +114,22 @@ export const updateBillboard = async (req: AuthRequest, res: Response, next: Nex
     const { id, storeId } = req.params;
     const input = req.body as UpdateBillboardInput;
 
-    const billboard = await Billboard.findOne({ _id: id, storeId });
-    if (!billboard) {
-      throw new AppError('Billboard not found', 404);
-    }
-
     if (input.categoryId && !(await Category.exists({ _id: input.categoryId, storeId })))
       throw new AppError('Category must belong to this store.', 400);
     const session = await startSession();
+    let updated;
     try {
-      await session.withTransaction(async () => {
+      updated = await session.withTransaction(async () => {
         const current = await Billboard.findOne({ _id: id, storeId }).session(session);
-        if (!current) throw new AppError('Banner not found', 404);
+        if (!current) throw new AppError('Billboard not found', 404);
         Object.assign(current, input);
         await current.save({ session });
         if (input.placements) await setBannerPlacements(storeId, id, input.placements, session);
+        return current;
       });
     } finally {
       await session.endSession();
     }
-    const updated = await Billboard.findOne({ _id: id, storeId });
     res.json({ success: true, data: updated });
   } catch (error) {
     next(error);
@@ -142,12 +140,20 @@ export const deleteBillboard = async (req: AuthRequest, res: Response, next: Nex
   try {
     const { id, storeId } = req.params;
 
-    const billboard = await Billboard.findOne({ _id: id, storeId });
+    const billboard = await Billboard.findOne({ _id: id, storeId }).select('_id').lean();
     if (!billboard) {
       throw new AppError('Billboard not found', 404);
     }
 
-    await billboard.deleteOne();
+    const session = await startSession();
+    try {
+      await session.withTransaction(async () => {
+        await pruneDeletedResource(storeId, 'billboard', id, session);
+        await Billboard.deleteOne({ _id: id, storeId }, { session });
+      });
+    } finally {
+      await session.endSession();
+    }
 
     res.json({ success: true, message: 'Billboard deleted successfully' });
   } catch (error) {

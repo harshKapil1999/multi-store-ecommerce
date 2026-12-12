@@ -35,29 +35,31 @@ const cleanOptionalText = (value: unknown, maxLength: number) => {
   return trimmed ? trimmed.slice(0, maxLength) : undefined;
 };
 
-const shouldCommitInventoryAtOrderCreation = (paymentMethod?: string) => paymentMethod === 'cod';
-
 const userOwnsStore = async (userId: string, storeId: string) => {
   const store = await Store.findOne({ _id: storeId, owner: userId }).select('_id').lean();
   return Boolean(store);
 };
 
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 export const getAllOrders = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const { page = 1, limit = 20, storeId } = req.query;
+    const { page = 1, limit = 20, storeId, scope, status } = req.query;
+    const safePage = Math.max(1, Math.floor(Number(page) || 1));
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(Number(limit) || 20)));
     const query: any = {};
 
-    if (storeId) query.storeId = String(storeId);
+    if (typeof storeId === 'string' && storeId) query.storeId = storeId;
+    if (typeof status === 'string' && ORDER_STATUSES.includes(status as any)) query.status = status;
 
-    // If customer, show only their orders
-    if (req.user && req.user.role === 'customer') {
+    const buyerOnly = scope === 'customer' || req.user?.role === 'customer';
+
+    if (req.user && buyerOnly) {
       query.$or = [
         { 'customer.userId': req.user.id },
         { 'customer.email': req.user.email.toLowerCase() },
       ];
-    }
-
-    if (req.user && ['admin', 'store_owner'].includes(req.user.role)) {
+    } else if (req.user && ['admin', 'store_owner'].includes(req.user.role)) {
       const stores = await Store.find({ owner: req.user.id }).select('_id').lean();
       const ids = stores.map((store) => String(store._id));
       if (storeId && !ids.includes(String(storeId)))
@@ -65,24 +67,22 @@ export const getAllOrders = async (req: AuthRequest, res: Response, next: NextFu
       query.storeId = storeId ? String(storeId) : { $in: ids };
     }
 
-    const orders = await Order.find(query)
-      .limit(Math.min(100, Math.max(1, Math.floor(Number(limit) || 20))))
-      .skip(
-        (Math.max(1, Math.floor(Number(page) || 1)) - 1) *
-          Math.min(100, Math.max(1, Math.floor(Number(limit) || 20)))
-      )
-      .sort({ createdAt: -1 });
-
-    const total = await Order.countDocuments(query);
+    const [orders, total] = await Promise.all([
+      Order.find(query)
+        .limit(safeLimit)
+        .skip((safePage - 1) * safeLimit)
+        .sort({ createdAt: -1 }),
+      Order.countDocuments(query),
+    ]);
 
     res.json({
       success: true,
       data: {
         data: orders,
         total,
-        page: Number(page),
-        limit: Number(limit),
-        totalPages: Math.ceil(total / Number(limit)),
+        page: safePage,
+        limit: safeLimit,
+        totalPages: Math.ceil(total / safeLimit),
       },
     });
   } catch (error) {
@@ -98,21 +98,22 @@ export const getOrderById = async (req: AuthRequest, res: Response, next: NextFu
       throw new AppError('Order not found', 404);
     }
 
-    // Check access
-    if (
-      req.user &&
-      req.user.role === 'customer' &&
-      order.customer.userId !== req.user.id &&
-      order.customer.email.toLowerCase() !== req.user.email.toLowerCase()
-    ) {
-      throw new AppError('Not authorized to view this order', 403);
+    if (typeof req.query.storeId === 'string' && req.query.storeId && order.storeId !== req.query.storeId) {
+      throw new AppError('Order not found', 404);
     }
 
-    if (
+    const isBuyer = Boolean(
       req.user &&
-      ['admin', 'store_owner'].includes(req.user.role) &&
-      !(await userOwnsStore(req.user.id, order.storeId))
-    ) {
+        (order.customer?.userId === req.user.id ||
+          order.customer?.email?.toLowerCase() === req.user.email.toLowerCase())
+    );
+    const isStoreOwner = Boolean(
+      req.user &&
+        ['admin', 'store_owner'].includes(req.user.role) &&
+        (await userOwnsStore(req.user.id, order.storeId))
+    );
+
+    if (!isBuyer && !isStoreOwner) {
       throw new AppError('Not authorized to view this order', 403);
     }
 
@@ -127,10 +128,9 @@ export const trackOrder = getOrderById;
 export const getOrdersByStore = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const { storeId } = req.params;
-    const { page = 1, limit = 20, status } = req.query;
-
-    const query: any = { storeId };
-    if (status) query.status = status;
+    const { page = 1, limit = 20, status, paymentStatus, search } = req.query;
+    const safePage = Math.max(1, Math.floor(Number(page) || 1));
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(Number(limit) || 20)));
 
     if (
       ['admin', 'store_owner'].includes(req.user!.role) &&
@@ -139,24 +139,44 @@ export const getOrdersByStore = async (req: AuthRequest, res: Response, next: Ne
       throw new AppError('Not authorized to view this store', 403);
     }
 
-    const orders = await Order.find(query)
-      .limit(Math.min(100, Math.max(1, Math.floor(Number(limit) || 20))))
-      .skip(
-        (Math.max(1, Math.floor(Number(page) || 1)) - 1) *
-          Math.min(100, Math.max(1, Math.floor(Number(limit) || 20)))
-      )
-      .sort({ createdAt: -1 });
+    const query: any = { storeId };
+    if (typeof status === 'string' && ORDER_STATUSES.includes(status as any)) {
+      query.status = status;
+    }
+    if (
+      typeof paymentStatus === 'string' &&
+      ['pending', 'paid', 'failed', 'refunded'].includes(paymentStatus)
+    ) {
+      query.paymentStatus = paymentStatus;
+    }
+    const term = typeof search === 'string' ? search.trim().slice(0, 80) : '';
+    if (term) {
+      const pattern = { $regex: escapeRegex(term), $options: 'i' };
+      query.$or = [
+        { orderNumber: pattern },
+        { 'customer.name': pattern },
+        { 'customer.email': pattern },
+        { 'customer.phone': pattern },
+        { razorpayOrderId: pattern },
+      ];
+    }
 
-    const total = await Order.countDocuments(query);
+    const [orders, total] = await Promise.all([
+      Order.find(query)
+        .limit(safeLimit)
+        .skip((safePage - 1) * safeLimit)
+        .sort({ createdAt: -1 }),
+      Order.countDocuments(query),
+    ]);
 
     res.json({
       success: true,
       data: {
         data: orders,
         total,
-        page: Number(page),
-        limit: Number(limit),
-        totalPages: Math.ceil(total / Number(limit)),
+        page: safePage,
+        limit: safeLimit,
+        totalPages: Math.ceil(total / safeLimit),
       },
     });
   } catch (error) {
@@ -431,9 +451,11 @@ export const updateOrderStatus = async (req: AuthRequest, res: Response, next: N
         if (status === 'cancelled' && current.inventoryStatus === 'committed') {
           await changeInventory(current.items, current.storeId, 1, session);
           order.inventoryStatus = 'released';
+        } else if (status === 'cancelled' && current.inventoryStatus === 'review') {
+          order.inventoryStatus = 'released';
         }
         if (status === 'delivered' && order.paymentMethod === 'cod') order.paymentStatus = 'paid';
-        await Order.updateOne(
+        const saved = await Order.findOneAndUpdate(
           { _id: order._id },
           {
             $set: {
@@ -444,8 +466,9 @@ export const updateOrderStatus = async (req: AuthRequest, res: Response, next: N
               statusHistory: order.statusHistory,
             },
           },
-          { session, runValidators: true }
+          { session, new: true, runValidators: true }
         );
+        if (saved) Object.assign(order, saved);
       });
     } finally {
       await session.endSession();
@@ -460,6 +483,69 @@ export const updateOrderStatus = async (req: AuthRequest, res: Response, next: N
     }
 
     res.json({ success: true, data: order });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const reconcileOrderInventory = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const order = await Order.findById(req.params.id);
+    if (!order) {
+      throw new AppError('Order not found', 404);
+    }
+
+    if (!(await userOwnsStore(req.user!.id, order.storeId))) {
+      throw new AppError('Not authorized to reconcile this order', 403);
+    }
+
+    if (order.inventoryStatus !== 'review') {
+      throw new AppError('This order does not need inventory reconciliation.', 409);
+    }
+
+    if (order.paymentStatus !== 'paid' || ['cancelled', 'refunded'].includes(order.status)) {
+      throw new AppError('Only active paid orders can be reconciled for fulfillment.', 409);
+    }
+
+    const session = await startSession();
+    let updated: InstanceType<typeof Order> | null = null;
+    try {
+      await session.withTransaction(async () => {
+        const current = await Order.findOne({
+          _id: order._id,
+          inventoryStatus: 'review',
+          paymentStatus: 'paid',
+        }).session(session);
+        if (!current) throw new AppError('Order changed. Refresh before retrying.', 409);
+        await changeInventory(current.items, current.storeId, -1, session);
+        const nextStatus = current.status === 'pending' ? 'confirmed' : current.status;
+        updated = await Order.findOneAndUpdate(
+          { _id: current._id },
+          {
+            $set: {
+              inventoryStatus: 'committed',
+              status: nextStatus,
+            },
+            $push: {
+              statusHistory: {
+                status: nextStatus,
+                at: new Date(),
+                note: 'Inventory reconciled and stock reserved for fulfillment.',
+              },
+            },
+          },
+          { session, new: true }
+        );
+      });
+    } finally {
+      await session.endSession();
+    }
+
+    res.json({ success: true, data: updated || order });
   } catch (error) {
     next(error);
   }

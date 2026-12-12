@@ -17,7 +17,7 @@ function normalizeError(error: any): never {
   const code = error.code || error.cause?.code;
   if (code === '23503') { const conflict = new Error('This record is referenced by another record.') as any; conflict.statusCode = 409; throw conflict; }
   if (code === '23505') { const duplicate = new Error('This record already exists.') as any; duplicate.code = 11000; throw duplicate; }
-  if (['23502', '23514', '22P02'].includes(code)) { const invalid = new Error('Invalid record data'); invalid.name = 'ValidationError'; throw invalid; }
+  if (['23502', '23514', '22P02', '22003'].includes(code)) { const invalid = new Error('Invalid record data'); invalid.name = 'ValidationError'; throw invalid; }
   throw error;
 }
 
@@ -30,9 +30,13 @@ export function createRepository<T extends Entity>(name: keyof typeof metadata, 
   const columns = getTableColumns(table) as Record<string, any>;
   function field(key: string): SQL {
     const [root, ...path] = key.split('.');
-    if (!columns[root]) throw new Error(`Unknown ${name} field: ${key}`);
+    if (!columns[root]) {
+      const invalid = new Error(`Unknown ${name} field: ${key}`);
+      invalid.name = 'ValidationError';
+      throw invalid;
+    }
     if (!path.length) return sql`${columns[root]}`;
-    if (root === 'attributes' && path[0] === 'value') return sql`${columns[root]}::text`;
+    if (path.length === 1) return sql`${columns[root]} ->> ${path[0]}`;
     return sql`${columns[root]} #>> ARRAY[${sql.join(path.map(part => sql`${part}`), sql`, `)}]::text[]`;
   }
   function filter(query: FilterQuery = {}): SQL {
@@ -42,6 +46,14 @@ export function createRepository<T extends Entity>(name: keyof typeof metadata, 
         return sql`(${join(value.map((v: any) => filter(v)), key === '$or' ? ' OR ' : ' AND ')})`;
       }
       if (key === '$text') return sql`to_tsvector('simple', coalesce(${field('name')}, '') || ' ' || coalesce(${field('description')}, '')) @@ plainto_tsquery('simple', ${String(value.$search)})`;
+      if (key === 'attributes.value' && columns.attributes) {
+        if (value instanceof RegExp) {
+          return sql`EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(${columns.attributes}, '[]'::jsonb)) elem WHERE elem->>'value' ${sql.raw(value.ignoreCase ? '~*' : '~')} ${value.source})`;
+        }
+        if (typeof value === 'string') {
+          return sql`EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(${columns.attributes}, '[]'::jsonb)) elem WHERE elem->>'value' = ${value})`;
+        }
+      }
       const column = field(key);
       if (value instanceof RegExp) return sql`${column} ${sql.raw(value.ignoreCase ? '~*' : '~')} ${value.source}`;
       if (value === null || value === undefined) return sql`${column} IS NULL`;
@@ -62,10 +74,20 @@ export function createRepository<T extends Entity>(name: keyof typeof metadata, 
       }), ' AND ');
     }), ' AND ');
   }
-  async function changed(session?: DatabaseSession) {
+  async function changed(session?: DatabaseSession, rows?: any[]) {
     if (!catalogModels.has(name)) return;
-    if (session?.db) session.afterCommit.push(invalidateCatalog);
-    else await invalidateCatalog();
+    let scopes: string[] | undefined;
+    if (name !== 'Store' && rows && rows.length > 0) {
+      const storeIds = [...new Set(rows.map((r) => r?.storeId).filter(Boolean).map((id) => `store:${id}`))];
+      if (name === 'ProductVariant') {
+        scopes = storeIds.length ? [...storeIds, 'variants'] : undefined;
+      } else if (storeIds.length) {
+        scopes = storeIds;
+      }
+    }
+    const action = () => invalidateCatalog(scopes);
+    if (session?.db) session.afterCommit.push(action);
+    else await action();
   }
   function prepare(input: any, creating = false) {
     const data: any = {};
@@ -95,7 +117,7 @@ export function createRepository<T extends Entity>(name: keyof typeof metadata, 
       if (!found) throw new Error('Record no longer exists');
       Object.assign(this, found); return this;
     }
-    async deleteOne() { return Repository.deleteOne({ _id: this._id }); }
+    async deleteOne(options: Options = {}) { return Repository.deleteOne({ _id: this._id }, options); }
   }
   type Row = T & RecordEntity;
   class Query<R> implements PromiseLike<R> {
@@ -131,16 +153,29 @@ export function createRepository<T extends Entity>(name: keyof typeof metadata, 
           if (this.options.session?.db) q = q.for('update');
           rows = await q;
         }
+        if (this.population && rows.length > 0) {
+          const { path, match = {} } = typeof this.population === 'string' ? { path: this.population } : this.population;
+          if (!['billboards', 'homeBillboards'].includes(path)) throw new Error('Unsupported relationship');
+          const allIds = [...new Set(rows.flatMap((row) => (Array.isArray(row[path]) ? row[path] : [])).filter(Boolean))];
+          const storeIds = [...new Set(rows.map((row) => (name === 'Store' ? row._id : row.storeId)).filter(Boolean))];
+          const relatedByKey = new Map<string, any>();
+          if (allIds.length > 0 && storeIds.length > 0) {
+            const related = await registry.Billboard.find({
+              _id: { $in: allIds },
+              storeId: storeIds.length === 1 ? storeIds[0] : { $in: storeIds },
+              ...match,
+            });
+            for (const item of related) relatedByKey.set(`${item.storeId}:${item._id}`, item);
+          }
+          for (const row of rows) {
+            const rowStoreId = name === 'Store' ? row._id : row.storeId;
+            const ids = Array.isArray(row[path]) ? row[path] : [];
+            row[path] = ids.map((id: string) => relatedByKey.get(`${rowStoreId}:${id}`)).filter(Boolean);
+          }
+        }
         for (const row of rows) {
           // SQL NULL represents absent optional fields in the public API.
           for (const k of Object.keys(row)) if (row[k] === null) delete row[k];
-          if (this.population) {
-            const { path, match = {} } = typeof this.population === 'string' ? { path: this.population } : this.population;
-            if (!['billboards', 'homeBillboards'].includes(path)) throw new Error('Unsupported relationship');
-            const ids = row[path] || [];
-            const related = await registry.Billboard.find({ _id: { $in: ids }, storeId: name === 'Store' ? row._id : row.storeId, ...match });
-            row[path] = ids.map((id: string) => related.find((v: any) => v._id === id)).filter(Boolean);
-          }
           if (name === 'Order' && !this.projection?.includes('+checkoutFingerprint')) delete row.checkoutFingerprint;
           if (this.projection) {
             const tokens = this.projection.split(/\s+/);
@@ -181,7 +216,7 @@ export function createRepository<T extends Entity>(name: keyof typeof metadata, 
       const identity = Object.fromEntries(Object.entries(query).filter(([k, v]) => !k.startsWith('$') && (typeof v !== 'object' || v instanceof Date)));
       return [await Repository.create({ ...identity, ...(mutation.$set || mutation) }, options)];
     }
-    if (rows.length) await changed(options.session);
+    if (rows.length) await changed(options.session, rows);
     return rows;
   }
   class Repository extends RecordEntity {
@@ -200,14 +235,31 @@ export function createRepository<T extends Entity>(name: keyof typeof metadata, 
         }
         if (name === 'Page' && !Array.isArray(input) && input.isHomePage) await options.session!.db.update(table).set({ isHomePage: false }).where(sql`${columns.storeId} = ${input.storeId}`);
         const data = (Array.isArray(input) ? input : [input]).map(v => prepare(v, true));
+        if (name === 'ProductVariant') {
+          const missing = data.filter((item) => !item.storeId && item.productId);
+          if (missing.length > 0 && registry.Product) {
+            const productIds = [...new Set(missing.map((item) => item.productId))];
+            const q = registry.Product.find({ _id: { $in: productIds } }).select('_id storeId');
+            if (options.session) q.session(options.session);
+            const products = await q;
+            const map = new Map(products.map((p: any) => [String(p._id), String(p.storeId)]));
+            for (const item of missing) {
+              const sid = map.get(String(item.productId));
+              if (sid) item.storeId = sid;
+            }
+          }
+        }
         const result = await (options.session?.db || getDB()).insert(table).values(data).returning();
-        await changed(options.session);
+        await changed(options.session, result);
         return Array.isArray(input) ? result.map((v: any) => new RecordEntity(v)) : new RecordEntity(result[0]);
       } catch (error) { normalizeError(error); }
     }
-    static insertMany(input: any[]) { return this.create(input); }
-    static async countDocuments(query: FilterQuery = {}) {
-      const [row] = await getDB().select({ count: sql<number>`count(*)::int` }).from(table).where(filter(query)); return row.count;
+    static insertMany(input: any[], options?: Options) { return this.create(input, options); }
+    static async countDocuments(query: FilterQuery = {}, options: Options = {}) {
+      try {
+        const [row] = await (options.session?.db || getDB()).select({ count: sql<number>`count(*)::int` }).from(table).where(filter(query));
+        return row.count;
+      } catch (error) { normalizeError(error); }
     }
     static findOneAndUpdate(query: FilterQuery, mutation: any, options: Options = {}) {
       return new Query<Row | null>(query, true, async chained => (await update(query, mutation, { ...options, ...chained }))[0] || null);
@@ -219,13 +271,23 @@ export function createRepository<T extends Entity>(name: keyof typeof metadata, 
     static async updateMany(query: FilterQuery, mutation: any, options: Options = {}) {
       try { const rows = await update(query, mutation, options, true); return { modifiedCount: rows.length }; } catch (error) { normalizeError(error); }
     }
-    static async findOneAndDelete(query: FilterQuery) {
-      const rows: any = await getDB().delete(table).where(sql`${columns._id} IN (SELECT ${columns._id} FROM ${table} WHERE ${filter(query)} LIMIT 1 FOR UPDATE)`).returning();
-      if (rows.length) await changed();
-      return rows[0] ? new RecordEntity(rows[0]) as Row : null;
+    static async findOneAndDelete(query: FilterQuery, options: Options = {}) {
+      try {
+        const db = options.session?.db || getDB();
+        const rows: any = await db.delete(table).where(sql`${columns._id} IN (SELECT ${columns._id} FROM ${table} WHERE ${filter(query)} LIMIT 1 FOR UPDATE)`).returning();
+        if (rows.length) await changed(options.session, rows);
+        return rows[0] ? new RecordEntity(rows[0]) as Row : null;
+      } catch (error) { normalizeError(error); }
     }
-    static async deleteOne(query: FilterQuery) { const row = await this.findOneAndDelete(query); return { deletedCount: row ? 1 : 0 }; }
-    static async deleteMany(query: FilterQuery = {}) { const rows: any = await getDB().delete(table).where(filter(query)).returning(); await changed(); return { deletedCount: rows.length }; }
+    static async deleteOne(query: FilterQuery, options: Options = {}) { const row = await this.findOneAndDelete(query, options); return { deletedCount: row ? 1 : 0 }; }
+    static async deleteMany(query: FilterQuery = {}, options: Options = {}) {
+      try {
+        const db = options.session?.db || getDB();
+        const rows: any = await db.delete(table).where(filter(query)).returning();
+        if (rows.length) await changed(options.session, rows);
+        return { deletedCount: rows.length };
+      } catch (error) { normalizeError(error); }
+    }
   }
   registry[name] = Repository;
   return Repository as typeof Repository & { new(data?: Partial<T>): Row };

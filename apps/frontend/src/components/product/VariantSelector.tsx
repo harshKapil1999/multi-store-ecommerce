@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, useEffect } from 'react';
-import { Product, ProductVariant, VariantOption } from '@repo/types';
+import { useState, useEffect, useMemo } from 'react';
+import { Product, ProductVariant } from '@repo/types';
 import { cn } from '@/lib/utils';
-import { Info, Check } from 'lucide-react';
 
 interface VariantSelectorProps {
   initialVariant?: ProductVariant | null;
@@ -13,92 +12,97 @@ interface VariantSelectorProps {
 }
 
 export function VariantSelector({ product, variants, onVariantSelect, initialVariant }: VariantSelectorProps) {
-  const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>(initialVariant?.attributes || {});
-  const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(initialVariant || null);
+  const activeVariants = useMemo(
+    () => variants.filter((variant) => variant.isActive !== false),
+    [variants]
+  );
+
+  const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>(
+    initialVariant?.attributes || {}
+  );
+  const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(
+    initialVariant || null
+  );
 
   // Initialize selected options
   useEffect(() => {
-    if (variants.length > 0 && Object.keys(selectedOptions).length === 0) {
-      // Find the first active variant and set its attributes as default
-      const firstVariant = variants.find(v => v.isActive && v.stock > 0) || variants[0];
+    if (activeVariants.length > 0 && Object.keys(selectedOptions).length === 0) {
+      const firstVariant =
+        activeVariants.find((v) => v.stock > 0) || activeVariants[0];
       if (firstVariant) {
         setSelectedOptions(firstVariant.attributes);
         setSelectedVariant(firstVariant);
         onVariantSelect(firstVariant);
       }
     }
-  }, [variants, onVariantSelect]);
+  }, [activeVariants, onVariantSelect, selectedOptions]);
 
   const handleOptionSelect = (optionName: string, value: string) => {
     const newOptions = { ...selectedOptions, [optionName]: value };
 
-    // If selecting Color, we might want to reset Size if the current size is not available for new color
-    // But keeping it simple for now, let's just update and see if we match a variant
+    // 1. Try exact match for all selected options
+    let matchingVariant = activeVariants.find((variant) =>
+      Object.entries(newOptions).every(([name, val]) => variant.attributes[name] === val)
+    );
 
-    // Auto-select valid size if current selection becomes invalid?
-    // Nike logic: Keep size if available, otherwise deselect size?
-    // Let's stick to simple update for now.
-
-    const matchingVariant = variants.find(variant => {
-      return Object.entries(newOptions).every(([name, val]) => {
-        return variant.attributes[name] === val;
-      });
-    });
-
-    // If no exact match (e.g. Red + L not available), find first available variant for this option choice?
-    // This is better UX. If I switch to Blue, and Blue L is OOS, maybe switch to Blue M?
-    // Or just let it be null.
-    // Ideally we want to prevent null state if possible.
-
+    // 2. If exact combination does not exist, pick the best in-stock variant with this new option value
     if (!matchingVariant) {
-       // If no direct match, try to find a variant that matches just the changed option
-       // and keep other options if possible, or pick first available.
-       // For now, let's update options.
+      matchingVariant =
+        activeVariants.find(
+          (variant) => variant.attributes[optionName] === value && variant.stock > 0
+        ) || activeVariants.find((variant) => variant.attributes[optionName] === value);
     }
 
-    setSelectedOptions(newOptions);
+    const nextOptions = matchingVariant ? { ...matchingVariant.attributes } : newOptions;
+    setSelectedOptions(nextOptions);
     setSelectedVariant(matchingVariant || null);
     onVariantSelect(matchingVariant || null);
   };
 
   const isOptionAvailable = (optionName: string, optionValue: string): boolean => {
-    // Check if there is ANY variant with this option value that is active
-    // But usually we want to check combination with OTHER selected options.
-    // For Color, we usually want to see if it exists at all (since we switch context).
-    // For Size, we check against selected Color.
-
-    // If checking Color: ignore other selections?
     const isColor = optionName.toLowerCase() === 'color' || optionName.toLowerCase() === 'colour';
 
     if (isColor) {
-       return variants.some(v => v.attributes[optionName] === optionValue && v.stock > 0);
+      return activeVariants.some(
+        (v) => v.attributes[optionName] === optionValue && v.stock > 0
+      );
     }
 
-    // For others (Size), check against currently selected other attributes (e.g. Color)
     const testOptions = { ...selectedOptions, [optionName]: optionValue };
-    // We only care about matching the options that are NOT the one being tested.
-    // Actually, simple logic: Does a variant exist with [Selected Color] AND [New Size]?
+    const exactInStock = activeVariants.some(
+      (variant) =>
+        Object.entries(testOptions).every(([name, val]) => variant.attributes[name] === val) &&
+        variant.stock > 0
+    );
+    if (exactInStock) return true;
 
-    return variants.some(variant => {
-      // Check if variant has ALL testOptions
-      // But filtering out the current option? No, testOptions includes the candidate value.
-      // We must match ALL selected other options + candidate.
-      return Object.entries(testOptions).every(([name, val]) => variant.attributes[name] === val) && variant.stock > 0;
-    });
+    // Allow switching even if current secondary option doesn't match as long as any active in-stock variant exists
+    return activeVariants.some(
+      (variant) => variant.attributes[optionName] === optionValue && variant.stock > 0
+    );
   };
 
   const getColorImage = (optionName: string, value: string) => {
-    // Find a variant with this color
-    const variant = variants.find(v => v.attributes[optionName] === value && v.images && v.images.length > 0);
-    return variant?.images?.[0] || product.featuredImage; // Fallback to product image
+    const variant = activeVariants.find(
+      (v) => v.attributes[optionName] === value && v.images && v.images.length > 0
+    );
+    return variant?.images?.[variant.featuredImageIndex || 0] || variant?.images?.[0] || product.featuredImage;
   };
 
   if (!product.variantOptions || product.variantOptions.length === 0) {
     return null;
   }
 
+  const allOutOfStock = activeVariants.length === 0 || activeVariants.every((v) => v.stock <= 0);
+
   return (
     <div className="space-y-6">
+      {allOutOfStock && (
+        <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+          All options are currently out of stock.
+        </p>
+      )}
+
       {product.variantOptions.map((option) => {
         const isColor = option.name.toLowerCase() === 'color' || option.name.toLowerCase() === 'colour';
 
@@ -115,26 +119,20 @@ export function VariantSelector({ product, variants, onVariantSelect, initialVar
                   </span>
                 )}
               </div>
-              {!isColor && option.name.toLowerCase().includes('size') && (
-                <button className="text-sm text-gray-500 underline flex items-center gap-1 hover:text-gray-700">
-                  <Info size={14} />
-                  Size Guide
-                </button>
-              )}
             </div>
 
             {isColor ? (
-              // Color Selector - Image Thumbnails
               <div className="grid grid-cols-4 sm:grid-cols-6 gap-3">
                 {option.values.map((value) => {
                   const isSelected = selectedOptions[option.name] === value;
-                  const available = variants.some(v => v.attributes[option.name] === value && v.stock > 0); // Check general availability
+                  const available = isOptionAvailable(option.name, value);
                   const image = getColorImage(option.name, value);
 
                   return (
                     <button
                       key={value}
-                      onClick={() => handleOptionSelect(option.name, value)}
+                      type="button"
+                      onClick={() => available && handleOptionSelect(option.name, value)}
                       className={cn(
                         "relative aspect-square rounded-md overflow-hidden border-2 transition-all",
                         isSelected
@@ -150,13 +148,11 @@ export function VariantSelector({ product, variants, onVariantSelect, initialVar
                         alt={value}
                         className="w-full h-full object-cover"
                       />
-                      {/* Tooltip or Label on Hover? Keep it clean like Nike */}
                     </button>
                   );
                 })}
               </div>
             ) : (
-              // Standard Selector (Size, Material, etc.)
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                 {option.values.map((value) => {
                   const isSelected = selectedOptions[option.name] === value;
@@ -165,6 +161,7 @@ export function VariantSelector({ product, variants, onVariantSelect, initialVar
                   return (
                     <button
                       key={value}
+                      type="button"
                       onClick={() => available && handleOptionSelect(option.name, value)}
                       disabled={!available}
                       className={cn(
@@ -173,7 +170,7 @@ export function VariantSelector({ product, variants, onVariantSelect, initialVar
                           ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black"
                           : available
                           ? "border-gray-200 hover:border-black dark:border-zinc-700 dark:hover:border-white cursor-pointer"
-                          : "border-gray-200 bg-gray-50 text-gray-400 dark:border-zinc-800 dark:bg-zinc-950 cursor-not-allowed decoration-slice"
+                          : "border-gray-200 bg-gray-50 text-gray-400 dark:border-zinc-800 dark:bg-zinc-950 cursor-not-allowed line-through"
                       )}
                       title={!available ? 'Out of stock' : ''}
                     >
@@ -197,11 +194,10 @@ export function VariantSelector({ product, variants, onVariantSelect, initialVar
               <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">SKU: {selectedVariant.sku}</p>
             </div>
             <div className="text-right">
-              {/* Show Compare At Price if exists */}
               {selectedVariant.compareAtPrice && selectedVariant.compareAtPrice > selectedVariant.price && (
-                 <p className="text-sm text-gray-500 line-through">₹{selectedVariant.compareAtPrice.toLocaleString()}</p>
+                 <p className="text-sm text-gray-500 line-through">₹{selectedVariant.compareAtPrice.toLocaleString('en-IN')}</p>
               )}
-              <p className="text-lg font-bold text-gray-900 dark:text-white">₹{selectedVariant.price.toLocaleString()}</p>
+              <p className="text-lg font-bold text-gray-900 dark:text-white">₹{selectedVariant.price.toLocaleString('en-IN')}</p>
               <p className={cn(
                 "text-sm font-medium mt-1",
                 selectedVariant.stock > 0

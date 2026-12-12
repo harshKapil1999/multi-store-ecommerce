@@ -3,7 +3,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { getShipping } from '@repo/types';
-import type { Product, ProductVariant, CartItem } from '@repo/types';
+import type { Product, ProductVariant, CartItem, CommerceSettings } from '@repo/types';
 
 interface CartStore {
     items: CartItem[];
@@ -18,7 +18,7 @@ interface CartStore {
     getItems: (storeId: string) => CartItem[];
     getItemCount: (storeId: string) => number;
     getSubtotal: (storeId: string) => number;
-    getTotal: (storeId: string) => number;
+    getTotal: (storeId: string, commerce?: Partial<CommerceSettings>) => number;
 }
 
 export const useCart = create<CartStore>()(
@@ -27,7 +27,7 @@ export const useCart = create<CartStore>()(
             items: [],
 
             addItem: (product, variant, quantity = 1) => {
-                if (!Number.isInteger(quantity) || quantity < 1 || (variant?.stock ?? product.stock) < 1) return;
+                if (!product.storeId || !Number.isInteger(quantity) || quantity < 1 || (variant?.stock ?? product.stock) < 1) return;
                 quantity = Math.min(quantity, 20, variant?.stock ?? product.stock);
                 set((state) => {
                     const existingItemIndex = state.items.findIndex(
@@ -112,9 +112,9 @@ export const useCart = create<CartStore>()(
                 }, 0);
             },
 
-            getTotal: (storeId) => {
+            getTotal: (storeId, commerce) => {
                 const subtotal = get().getSubtotal(storeId);
-                const delivery = subtotal > 0 ? getShipping(subtotal) : 0;
+                const delivery = subtotal > 0 ? getShipping(subtotal, commerce) : 0;
                 return subtotal + delivery;
             },
         }),

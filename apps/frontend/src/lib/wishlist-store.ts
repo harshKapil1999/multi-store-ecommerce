@@ -24,6 +24,7 @@ export const useWishlist = create<WishlistStore>()(
     (set, get) => ({
       items: [],
       addItem: (product) => set((state) => {
+        if (!product.storeId) return state;
         if (state.items.some((item) => item.storeId === product.storeId && item.product._id === product._id)) {
           return state;
         }
@@ -36,6 +37,7 @@ export const useWishlist = create<WishlistStore>()(
         items: state.items.filter((item) => !(item.storeId === storeId && item.product._id === productId)),
       })),
       toggleItem: (product) => {
+        if (!product.storeId) return;
         if (get().hasItem(product.storeId, product._id)) {
           get().removeItem(product.storeId, product._id);
         } else {
@@ -50,6 +52,19 @@ export const useWishlist = create<WishlistStore>()(
     {
       name: 'wishlist-storage',
       storage: createJSONStorage(() => localStorage),
+      version: 2,
+      migrate: (persisted: any) => ({
+        ...persisted,
+        items: Array.isArray(persisted?.items)
+          ? persisted.items
+              .map((item: Partial<WishlistItem>) => ({
+                ...item,
+                storeId: item.storeId || item.product?.storeId,
+                addedAt: item.addedAt || new Date().toISOString(),
+              }))
+              .filter((item: Partial<WishlistItem>) => Boolean(item.storeId && item.product?._id))
+          : [],
+      }),
     }
   )
 );

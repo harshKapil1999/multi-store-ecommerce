@@ -1,11 +1,16 @@
 import { z } from 'zod';
 import { pageSectionsSchema } from './store.schema';
-const imagePath = z
-  .string()
-  .refine(
-    (value) => /^https:\/\//i.test(value) || /^\/(?!\/)[^\\\s]+$/.test(value),
-    'Use an HTTPS image URL or a local image path'
-  );
+const safeAssetUrl = (message: string) =>
+  z
+    .string()
+    .refine(
+      (value) =>
+        /^https:\/\//i.test(value) ||
+        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(value) ||
+        /^\/(?!\/)[^\\\s]+$/.test(value),
+      message
+    );
+const imagePath = safeAssetUrl('Use an HTTPS image URL or a local image path');
 export const placementsSchema = z.object({
   home: z.boolean(),
   catalog: z.boolean(),
@@ -14,8 +19,10 @@ export const placementsSchema = z.object({
 
 export const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-// Helper for optional URL fields that transforms empty strings to undefined
-const optionalUrl = z.string().optional().or(z.literal(''));
+// Helper for optional URL fields that allows empty string (to clear) or safe asset URLs
+const optionalUrl = safeAssetUrl('Use an HTTPS URL or a local image path')
+  .optional()
+  .or(z.literal(''));
 const optionalString = z.string().optional().or(z.literal(''));
 
 // Billboard Schemas
@@ -44,12 +51,14 @@ export const createBillboardSchema = z.object({
 export const updateBillboardSchema = createBillboardSchema.partial();
 
 export const reorderBillboardsSchema = z.object({
-  billboards: z.array(
-    z.object({
-      id: z.string(),
-      order: z.number().int().nonnegative(),
-    })
-  ),
+  billboards: z
+    .array(
+      z.object({
+        id: z.string(),
+        order: z.number().int().nonnegative(),
+      })
+    )
+    .max(200),
 });
 
 export type CreateBillboardInput = z.infer<typeof createBillboardSchema>;
@@ -65,11 +74,11 @@ export const createCategorySchema = z.object({
     .regex(slugRegex, 'slug must be lowercase letters, numbers and hyphens only'),
   description: optionalString,
   imageUrl: optionalUrl,
-  parentId: z.string().optional(),
+  parentId: z.string().nullable().optional(),
   isFeatured: z.boolean().optional(),
   order: z.number().int().nonnegative().optional(),
   isActive: z.boolean().optional(),
-  billboards: z.array(z.string()).optional(),
+  billboards: z.array(z.string()).max(50).optional(),
   pageSections: pageSectionsSchema.optional(),
 });
 
@@ -80,16 +89,16 @@ export type UpdateCategoryInput = z.infer<typeof updateCategorySchema>;
 
 // Product Media and Attribute Schemas
 export const mediaSchema = z.object({
-  url: z.string().url(),
+  url: safeAssetUrl('Media URL must be an HTTPS URL or local path'),
   type: z.enum(['image', 'video']),
-  mimeType: z.string(),
+  mimeType: z.string().max(120),
   order: z.number().int().nonnegative(),
-  alt: z.string().optional(),
+  alt: z.string().max(300).optional(),
 });
 
 export const attributeSchema = z.object({
-  name: z.string().min(1),
-  value: z.string().min(1),
+  name: z.string().min(1).max(80),
+  value: z.string().min(1).max(200),
   isFilterable: z.boolean().optional(),
 });
 
@@ -101,25 +110,26 @@ export const createProductSchema = z.object({
     .min(1, 'slug is required')
     .max(140)
     .regex(slugRegex, 'slug must be lowercase letters, numbers and hyphens only'),
-  description: optionalString,
-  featuredImage: z.string().url('featuredImage must be a valid URL'),
-  mediaGallery: z.array(mediaSchema).optional(),
-  mrp: z.number().positive('mrp must be greater than 0'),
-  sellingPrice: z.number().positive('sellingPrice must be greater than 0'),
+  description: z.string().max(15000).optional().or(z.literal('')),
+  featuredImage: safeAssetUrl('featuredImage must be a valid HTTPS URL or local path'),
+  mediaGallery: z.array(mediaSchema).max(30).optional(),
+  mrp: z.number().finite().positive('mrp must be greater than 0').max(10_000_000),
+  sellingPrice: z.number().finite().positive('sellingPrice must be greater than 0').max(10_000_000),
   categoryId: z.string().min(1, 'categoryId is required'),
-  attributes: z.array(attributeSchema).optional(),
+  attributes: z.array(attributeSchema).max(50).optional(),
   isFeatured: z.boolean().optional(),
   isActive: z.boolean().optional(),
-  stock: z.number().int().nonnegative().optional(),
-  sku: z.string().optional(), // Optional for variant products
+  stock: z.number().int().nonnegative().max(1_000_000).optional(),
+  sku: z.string().max(120).optional(), // Optional for variant products
   hasVariants: z.boolean().optional(),
   variantOptions: z
     .array(
       z.object({
-        name: z.string().min(1),
-        values: z.array(z.string().min(1)).min(1),
+        name: z.string().min(1).max(80),
+        values: z.array(z.string().min(1).max(80)).min(1).max(50),
       })
     )
+    .max(10)
     .optional(),
 });
 

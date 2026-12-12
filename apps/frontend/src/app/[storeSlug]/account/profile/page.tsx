@@ -12,18 +12,37 @@ export default function ProfilePage() {
   const { store } = useStore();
   const { setAuth, token } = useAuth();
   const [profile, setProfile] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
+  const [unsubscribing, setUnsubscribing] = useState(false);
 
   useEffect(() => {
-    api.get<User>('/users/me').then((data) => { setProfile(data); setName(data.name); }).catch((error) => toast.error(error.message));
+    let active = true;
+    api
+      .get<User>('/users/me')
+      .then((data) => {
+        if (active) {
+          setProfile(data);
+          setName(data.name || '');
+        }
+      })
+      .catch((error) => {
+        if (active) toast.error(error.message || 'Could not load profile');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const save = async () => {
     if (!profile || !token) return;
     setSaving(true);
     try {
-      const updated = await api.put<User>('/users/profile', { name });
+      const updated = await api.put<User>('/users/profile', { name: name.trim() });
       setProfile(updated);
       setAuth(updated, token);
       toast.success('Profile updated');
@@ -34,11 +53,35 @@ export default function ProfilePage() {
     }
   };
 
+  if (loading) {
+    return <p className="text-sm text-gray-500">Loading profile...</p>;
+  }
+
   return (
     <div className="max-w-2xl">
       <h2 className="text-2xl font-bold">Personal details</h2>
       <p className="mt-2 text-gray-500 dark:text-gray-400">Your verified email connects purchases and delivery updates to this account.</p>
-      <div className="mt-6"><Button variant="outline" onClick={async () => { try { await api.delete(`/stores/${store?._id}/newsletter`); toast.success('Unsubscribed from marketing emails'); } catch { toast.error('Could not unsubscribe. Please contact support.'); } }}>Unsubscribe from marketing emails</Button><p className="mt-2 text-sm text-gray-500">Order and account security messages will continue.</p></div>
+      <div className="mt-6">
+        <Button
+          variant="outline"
+          disabled={!store?._id || unsubscribing}
+          onClick={async () => {
+            if (!store?._id) return;
+            setUnsubscribing(true);
+            try {
+              await api.delete(`/stores/${store._id}/newsletter`);
+              toast.success('Unsubscribed from marketing emails');
+            } catch {
+              toast.error('Could not unsubscribe. Please contact support.');
+            } finally {
+              setUnsubscribing(false);
+            }
+          }}
+        >
+          {unsubscribing ? 'Updating...' : 'Unsubscribe from marketing emails'}
+        </Button>
+        <p className="mt-2 text-sm text-gray-500">Order and account security messages will continue.</p>
+      </div>
       <div className="mt-8 space-y-5 border border-gray-200 p-6 dark:border-white/10">
         <label className="block text-sm font-semibold">Name
           <input value={name} onChange={(event) => setName(event.target.value)} className="mt-2 w-full border border-gray-300 bg-transparent px-4 py-3 outline-none focus:border-black dark:border-white/20 dark:focus:border-white" />

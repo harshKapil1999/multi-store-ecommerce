@@ -1,5 +1,3 @@
-"use client";
-
 import { Product } from '@repo/types';
 import { ProductSpotlight } from '@/components/home/ProductSpotlight';
 

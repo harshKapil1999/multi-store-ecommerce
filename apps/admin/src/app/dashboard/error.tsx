@@ -17,17 +17,17 @@ export default function Error({
   }, [error]);
 
   return (
-    <div className="flex items-center justify-center min-h-screen p-4">
+    <div className="flex items-center justify-center min-h-[70vh] p-4">
       <div className="max-w-md w-full text-center space-y-6">
-        <div className="bg-red-50 border border-red-200 rounded-lg p-8">
-          <AlertCircle className="h-16 w-16 text-red-500 mx-auto mb-4" />
-          <h1 className="text-2xl font-bold text-red-900 mb-2">
-            Something went wrong!
+        <div className="bg-red-50 border border-red-200 dark:bg-red-950/30 dark:border-red-900 rounded-lg p-8">
+          <AlertCircle className="h-14 w-14 text-red-500 mx-auto mb-4" />
+          <h1 className="text-2xl font-bold text-red-900 dark:text-red-200 mb-2">
+            Something went wrong
           </h1>
-          <p className="text-red-700 mb-6">
-            {error.message || 'An unexpected error occurred while loading the dashboard.'}
+          <p className="text-sm text-red-700 dark:text-red-300 mb-6">
+            {error.message || 'An unexpected error occurred while loading your workspace.'}
           </p>
-          
+
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <Button
               onClick={reset}
@@ -45,19 +45,15 @@ export default function Error({
           </div>
         </div>
 
-        <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 text-left">
-          <h3 className="font-semibold text-sm text-slate-900 mb-2">
-            Common Causes:
+        <div className="bg-muted/60 border border-border rounded-lg p-4 text-left">
+          <h3 className="font-semibold text-sm text-foreground mb-2">
+            What you can try:
           </h3>
-          <ul className="text-sm text-slate-600 space-y-1 list-disc list-inside">
-            <li>Database connection issues</li>
-            <li>Missing or invalid store data</li>
-            <li>Network connectivity problems</li>
-            <li>Backend server not running</li>
+          <ul className="text-sm text-muted-foreground space-y-1 list-disc list-inside">
+            <li>Reload the page or retry your last action</li>
+            <li>Check your internet connection</li>
+            <li>Sign out and sign back in if your session expired</li>
           </ul>
-          <p className="text-xs text-slate-500 mt-3">
-            If the problem persists, please check the browser console for more details.
-          </p>
         </div>
       </div>
     </div>

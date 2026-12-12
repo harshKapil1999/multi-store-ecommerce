@@ -43,6 +43,12 @@ export const createRazorpayOrder = async (req: Request, res: Response, next: Nex
       'customer.userId': (req as AuthRequest).user!.id,
     });
     if (!order) throw new AppError('Order not found', 404);
+    const activeStore = await Store.exists({
+      _id: storeId,
+      isActive: true,
+      platformSuspended: false,
+    });
+    if (!activeStore) throw new AppError('Store is no longer accepting orders.', 403);
     if (
       order.paymentMethod !== 'razorpay' ||
       ['paid', 'refunded'].includes(order.paymentStatus) ||
@@ -185,7 +191,16 @@ export const verifyPayment = async (req: Request, res: Response, next: NextFunct
       transaction.phone = String(paymentDetails.contact || '');
       await Transaction.updateOne(
         { _id: transaction._id, status: { $nin: ['captured', 'refunded'] } },
-        { $set: { status: 'authorized', razorpayPaymentId, method: paymentDetails.method } }
+        {
+          $set: {
+            status: 'authorized',
+            razorpayPaymentId,
+            razorpaySignature,
+            method: paymentDetails.method,
+            email: paymentDetails.email,
+            phone: String(paymentDetails.contact || ''),
+          },
+        }
       );
 
       return res.status(202).json({
@@ -262,24 +277,22 @@ export const handleWebhook = async (req: Request, res: Response, next: NextFunct
       throw new AppError('Invalid webhook signature', 400);
     }
 
-    const event = req.body.event;
-    const payload = req.body.payload;
+    const event = req.body?.event;
+    const payload = req.body?.payload;
 
     // Handle different events
     switch (event) {
       case 'payment.captured':
-        await handlePaymentCaptured(payload.payment.entity);
-        break;
       case 'order.paid':
-        await handlePaymentCaptured(payload.payment.entity);
+        if (payload?.payment?.entity) await handlePaymentCaptured(payload.payment.entity);
         break;
       case 'payment.failed':
-        await handlePaymentFailed(payload.payment.entity);
+        if (payload?.payment?.entity) await handlePaymentFailed(payload.payment.entity);
         break;
       case 'refund.created':
       case 'refund.processed':
       case 'refund.failed':
-        await handleRefundCreated(payload.refund.entity);
+        if (payload?.refund?.entity) await handleRefundCreated(payload.refund.entity);
         break;
       default:
         console.log(`Unhandled webhook event: ${event}`);
@@ -293,11 +306,17 @@ export const handleWebhook = async (req: Request, res: Response, next: NextFunct
 
 export const refundPayment = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const transaction = await Transaction.findById(req.body.transactionId);
+    const { transactionId, amount } = z
+      .object({
+        transactionId: z.string().regex(/^[a-f0-9]{24}$/i, 'Invalid transaction ID'),
+        amount: z.number().positive().optional(),
+      })
+      .parse(req.body);
+    const transaction = await Transaction.findById(transactionId);
     if (!transaction) throw new AppError('Transaction not found', 404);
     if (!(await Store.exists({ _id: transaction.storeId, owner: req.user!.id })))
       throw new AppError('Not authorized', 403);
-    if (req.body.amount !== undefined && req.body.amount !== transaction.amount)
+    if (amount !== undefined && amount !== transaction.amount)
       throw new AppError(
         'Only full refunds are supported here. Reconcile partial refunds through Razorpay.',
         400
@@ -323,8 +342,10 @@ export const refundPayment = async (req: AuthRequest, res: Response, next: NextF
         );
       throw error;
     }
-    await Transaction.updateOne({ _id: transaction._id }, { $unset: { refundError: 1 } });
-    await Transaction.updateOne({ _id: transaction._id }, { $set: { refundId: refund.id } });
+    await Transaction.updateOne(
+      { _id: transaction._id },
+      { $unset: { refundError: 1 }, $set: { refundId: refund.id } }
+    );
     await handleRefundCreated(refund);
     res.json({
       success: true,
@@ -407,6 +428,7 @@ async function handleRefundCreated(refund: any) {
   }
   const session = await startSession();
   let updatedOrder: InstanceType<typeof Order> | null = null;
+  let previousOrderStatus: string | undefined;
   try {
     await session.withTransaction(async () => {
       updatedOrder = null;
@@ -418,18 +440,20 @@ async function handleRefundCreated(refund: any) {
       if (!changed.modifiedCount) return;
       const currentOrder = await Order.findById(transaction.orderId).session(session);
       if (!currentOrder) throw new AppError('Order not found', 404);
+      previousOrderStatus = currentOrder.status;
       const release =
         !(await hasBlockingShipment(currentOrder._id, session)) &&
         currentOrder.inventoryStatus === 'committed' &&
         ['pending', 'confirmed', 'processing'].includes(currentOrder.status);
       if (release) await changeInventory(currentOrder.items, currentOrder.storeId, 1, session);
+      const shouldMarkReleased = release || currentOrder.inventoryStatus === 'review';
       updatedOrder = await Order.findByIdAndUpdate(
         transaction.orderId,
         {
           $set: {
             status: 'refunded',
             paymentStatus: 'refunded',
-            ...(release ? { inventoryStatus: 'released' } : {}),
+            ...(shouldMarkReleased ? { inventoryStatus: 'released' } : {}),
           },
           $push: {
             statusHistory: {
@@ -448,7 +472,11 @@ async function handleRefundCreated(refund: any) {
   if (updatedOrder) {
     const order = updatedOrder as InstanceType<typeof Order>;
     try {
-      await mailService.sendOrderStatusUpdate(order.customer.email, order, 'cancelled');
+      await mailService.sendOrderStatusUpdate(
+        order.customer.email,
+        order,
+        previousOrderStatus || 'confirmed'
+      );
     } catch {
       console.error('Refund notification failed', { orderId: String(order._id) });
     }

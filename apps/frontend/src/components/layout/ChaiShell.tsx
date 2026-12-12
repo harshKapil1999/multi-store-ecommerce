@@ -1,9 +1,11 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Menu, X, ShoppingBag, Search, UserRound } from 'lucide-react';
+import { storeHref } from '@repo/utils';
+import { Menu, X, ShoppingBag, Search, UserRound, Heart } from 'lucide-react';
 import { useStore } from '@/lib/store-context';
 import { useCart } from '@/lib/cart-store';
+import { useWishlist } from '@/lib/wishlist-store';
 
 function Wordmark({ name, logo, href }: { name: string; logo?: string; href: string }) {
   const words = name.split(' ');
@@ -25,11 +27,23 @@ function Wordmark({ name, logo, href }: { name: string; logo?: string; href: str
 }
 export function ChaiHeader() {
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const { store } = useStore();
   const count = useCart((s) => (store ? s.getItemCount(store._id) : 0));
+  const wishlistCount = useWishlist((s) =>
+    store ? s.items.filter((item) => item.storeId === store._id).length : 0
+  );
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   if (!store) return null;
   const base = `/${store.slug}`;
   const links = store.navigation || [];
+  const safeCount = mounted ? count : 0;
+  const safeWishlistCount = mounted ? wishlistCount : 0;
+
   return (
     <>
       {store.topBar?.isVisible && (
@@ -44,7 +58,7 @@ export function ChaiHeader() {
         <Wordmark name={store.topBar?.text || store.name} logo={store.logo} href={base} />
         <nav aria-label="Main navigation" className="chai-desktop-nav">
           {links.map((link, index) => (
-            <Link key={index} href={link.href || `${base}/products`}>
+            <Link key={index} href={storeHref(link.href || `${base}/products`, store.slug)}>
               {link.label}
             </Link>
           ))}
@@ -53,18 +67,27 @@ export function ChaiHeader() {
           <Link href={`${base}/search`} aria-label="Search products">
             <Search size={20} />
           </Link>
+          <Link
+            href={`${base}/wishlist`}
+            aria-label={`Wishlist with ${safeWishlistCount} items`}
+            className="chai-bag"
+          >
+            <Heart size={20} />
+            {safeWishlistCount > 0 && <span>{safeWishlistCount}</span>}
+          </Link>
           <Link href={`${base}/account`} aria-label="Your account">
             <UserRound size={20} />
           </Link>
           <Link
             href={`${base}/bag`}
-            aria-label={`Shopping bag with ${count} items`}
+            aria-label={`Shopping bag with ${safeCount} items`}
             className="chai-bag"
           >
             <ShoppingBag size={20} />
-            {count > 0 && <span>{count}</span>}
+            {safeCount > 0 && <span>{safeCount}</span>}
           </Link>
           <button
+            type="button"
             className="chai-menu-toggle"
             onClick={() => setOpen(!open)}
             aria-label={open ? 'Close menu' : 'Open menu'}
@@ -77,7 +100,11 @@ export function ChaiHeader() {
       {open && (
         <nav className="chai-mobile-nav" aria-label="Mobile navigation">
           {links.map((link, index) => (
-            <Link key={index} href={link.href || `${base}/products`} onClick={() => setOpen(false)}>
+            <Link
+              key={index}
+              href={storeHref(link.href || `${base}/products`, store.slug)}
+              onClick={() => setOpen(false)}
+            >
               {link.label}
             </Link>
           ))}
@@ -90,6 +117,12 @@ export function ChaiFooter() {
   const { store } = useStore();
   if (!store) return null;
   const base = `/${store.slug}`;
+  const usesKangraPhoto =
+    store.slug === 'chai' ||
+    (store.homeSections || []).some((section) =>
+      String(section.imageUrl || '').includes('kangra-garden')
+    );
+
   return (
     <footer className="chai-footer">
       <div className="chai-footer-grid">
@@ -100,8 +133,8 @@ export function ChaiFooter() {
         {store.footer?.sections?.map((section, index) => (
           <div key={index}>
             <h2>{section.title}</h2>
-            {section.links.map((link, index) => (
-              <Link key={index} href={link.href}>
+            {section.links.map((link, linkIndex) => (
+              <Link key={linkIndex} href={storeHref(link.href, store.slug)}>
                 {link.label}
               </Link>
             ))}
@@ -117,7 +150,7 @@ export function ChaiFooter() {
           )}
           <p>{store.commerce?.businessAddress}</p>
           {store.footer?.bottomLinks?.map((link, index) => (
-            <Link key={index} href={link.href}>
+            <Link key={index} href={storeHref(link.href, store.slug)}>
               {link.label}
             </Link>
           ))}
@@ -127,14 +160,16 @@ export function ChaiFooter() {
         <span>{store.footer?.copyright || `© ${new Date().getFullYear()} ${store.name}`}</span>
         <span>India · INR ₹</span>
       </div>
-      <p className="chai-photo-credit">
-        Garden photography:{' '}
-        <a href="https://commons.wikimedia.org/wiki/File:Tea_garden_at_Nagri_in_the_Kangra_Valley_of_Himachal_Pradesh,_India.jpg">
-          UnpetitproleX / Wikimedia Commons
-        </a>{' '}
-        · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> · Displayed
-        with cropping. Product images are illustrative.
-      </p>
+      {usesKangraPhoto && (
+        <p className="chai-photo-credit">
+          Garden photography:{' '}
+          <a href="https://commons.wikimedia.org/wiki/File:Tea_garden_at_Nagri_in_the_Kangra_Valley_of_Himachal_Pradesh,_India.jpg">
+            UnpetitproleX / Wikimedia Commons
+          </a>{' '}
+          · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> · Displayed
+          with cropping. Product images are illustrative.
+        </p>
+      )}
     </footer>
   );
 }

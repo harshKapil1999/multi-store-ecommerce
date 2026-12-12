@@ -4,9 +4,7 @@ import { useState, useRef } from 'react';
 import {
   useGetPresignedUrl,
   useConfirmUpload,
-  useDeleteMedia,
 } from '@/hooks/useMedia';
-import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { X, Upload, Loader2, CheckCircle, AlertCircle } from 'lucide-react';
 import Image from 'next/image';
@@ -26,7 +24,7 @@ export function MediaUpload({
 }: MediaUploadProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [uploadedMedias, setUploadedMedias] = useState<
-    Array<{ url: string; key: string; name: string; type: string; error?: string }>
+    Array<{ id: string; url: string; key: string; name: string; type: string; error?: string }>
   >([]);
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -44,21 +42,32 @@ export function MediaUpload({
   };
 
   const validateFile = (file: File): string | null => {
-    // Check file size
     if (file.size > maxSize * 1024 * 1024) {
       return `File size exceeds ${maxSize}MB limit`;
     }
-
-    // Allow all file types - no type restriction
+    if (accept && accept !== '*') {
+      const rules = accept.split(',').map((r) => r.trim().toLowerCase()).filter(Boolean);
+      const mime = (file.type || '').toLowerCase();
+      const matched = rules.some((rule) =>
+        rule.endsWith('/*')
+          ? mime.startsWith(rule.slice(0, -1))
+          : rule.startsWith('.')
+            ? file.name.toLowerCase().endsWith(rule)
+            : mime === rule
+      );
+      if (!matched) return `Unsupported file type (${file.type || 'unknown'})`;
+    }
     return null;
   };
 
   const uploadFile = async (file: File) => {
+    const itemId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const error = validateFile(file);
     if (error) {
       setUploadedMedias((prev) => [
         ...prev,
         {
+          id: itemId,
           url: '',
           key: '',
           name: file.name,
@@ -100,6 +109,7 @@ export function MediaUpload({
                 confirmUpload(data.key, {
                   onSuccess: (confirmData: any) => {
                     const mediaItem = {
+                      id: itemId,
                       url: confirmData.url,
                       key: data.key,
                       name: file.name,
@@ -111,7 +121,7 @@ export function MediaUpload({
                   },
                   onError: (error: any) => {
                     reject(
-                      new Error(error.message || 'Failed to confirm upload')
+                      new Error(error.response?.data?.message || error.message || 'Failed to confirm upload')
                     );
                   },
                 });
@@ -120,7 +130,7 @@ export function MediaUpload({
               }
             },
             onError: (error: any) => {
-              reject(new Error(error.message || 'Failed to get presigned URL'));
+              reject(new Error(error.response?.data?.message || error.message || 'Failed to get presigned URL'));
             },
           }
         );
@@ -129,6 +139,7 @@ export function MediaUpload({
       setUploadedMedias((prev) => [
         ...prev,
         {
+          id: itemId,
           url: '',
           key: '',
           name: file.name,
@@ -162,8 +173,8 @@ export function MediaUpload({
     }
   };
 
-  const removeMedia = (key: string) => {
-    setUploadedMedias((prev) => prev.filter((m) => m.key !== key));
+  const removeMedia = (id: string) => {
+    setUploadedMedias((prev) => prev.filter((m) => m.id !== id));
   };
 
   return (
@@ -223,19 +234,21 @@ export function MediaUpload({
         <div className="mt-6">
           <h3 className="mb-4 font-semibold">Uploaded Media</h3>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
-            {uploadedMedias.map((media, idx) => (
-              <div key={`${media.key}-${idx}`} className="relative">
+            {uploadedMedias.map((media) => (
+              <div key={media.id} className="relative">
                 {media.error ? (
-                  <Card className="relative h-24 flex items-center justify-center bg-red-50 border-red-200">
-                    <div className="text-center">
+                  <Card className="relative h-24 flex items-center justify-center bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900">
+                    <div className="text-center px-2">
                       <AlertCircle className="h-6 w-6 text-red-500 mx-auto mb-1" />
-                      <p className="text-xs text-red-600 line-clamp-2">
+                      <p className="text-xs text-red-600 dark:text-red-400 line-clamp-2">
                         {media.error}
                       </p>
                     </div>
                     <button
-                      onClick={() => removeMedia(media.key || `error-${idx}`)}
-                      className="absolute top-1 right-1 p-1 hover:bg-red-200 rounded"
+                      type="button"
+                      aria-label="Dismiss upload error"
+                      onClick={() => removeMedia(media.id)}
+                      className="absolute top-1 right-1 p-1 hover:bg-red-200 dark:hover:bg-red-900 rounded"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -247,14 +260,17 @@ export function MediaUpload({
                         src={media.url}
                         alt={media.name}
                         fill
+                        sizes="160px"
                         className="object-cover"
                       />
                     ) : (
                       <video src={media.url} className="w-full h-full object-cover" controls />
                     )}
                     <button
-                      onClick={() => removeMedia(media.key)}
-                      className="absolute top-1 right-1 p-1 bg-background hover:bg-destructive rounded-full"
+                      type="button"
+                      aria-label={`Remove ${media.name}`}
+                      onClick={() => removeMedia(media.id)}
+                      className="absolute top-1 right-1 p-1 bg-background hover:bg-destructive hover:text-destructive-foreground rounded-full"
                     >
                       <X className="h-4 w-4" />
                     </button>

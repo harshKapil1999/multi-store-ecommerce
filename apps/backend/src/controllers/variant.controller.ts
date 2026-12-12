@@ -19,16 +19,23 @@ export const getVariantsByProduct = async (req: Request, res: Response, next: Ne
     const { productId } = req.params;
 
     const product = await Product.findById(productId);
-    if (
-      !product ||
-      !(await Store.exists({ _id: product.storeId, isActive: true, platformSuspended: false }))
-    ) {
+    if (!product) {
+      throw new AppError('Product not found', 404);
+    }
+
+    const store = await Store.findById(product.storeId)
+      .select('_id owner isActive platformSuspended')
+      .lean();
+    if (!store) {
       throw new AppError('Product not found', 404);
     }
 
     const user = (req as AuthRequest).user;
-    const canManage = user && (await Store.exists({ _id: product.storeId, owner: user.id }));
-    if (!product.isActive && !canManage) throw new AppError('Product not found', 404);
+    const canManage = Boolean(user && String(store.owner) === user.id);
+    if (!canManage && (!store.isActive || store.platformSuspended || !product.isActive)) {
+      throw new AppError('Product not found', 404);
+    }
+
     const variants = await ProductVariant.find({
       productId,
       ...(!canManage ? { isActive: true } : {}),
@@ -49,12 +56,21 @@ export const getVariantById = async (req: Request, res: Response, next: NextFunc
     }
 
     const product = await Product.findById(variant.productId);
-    if (
-      !variant.isActive ||
-      !product?.isActive ||
-      !(await Store.exists({ _id: product.storeId, isActive: true, platformSuspended: false }))
-    )
+    if (!product) {
       throw new AppError('Variant not found', 404);
+    }
+
+    const store = await Store.findById(product.storeId)
+      .select('_id owner isActive platformSuspended')
+      .lean();
+    const user = (req as AuthRequest).user;
+    const canManage = Boolean(user && store && String(store.owner) === user.id);
+    if (
+      !canManage &&
+      (!variant.isActive || !product.isActive || !store?.isActive || store.platformSuspended)
+    ) {
+      throw new AppError('Variant not found', 404);
+    }
     res.json({ success: true, data: variant });
   } catch (error) {
     next(error);
@@ -88,14 +104,15 @@ export const createVariant = async (req: AuthRequest, res: Response, next: NextF
       throw new AppError('Product does not support variants', 400);
     }
 
-    // Check if SKU already exists
-    const existingSku = await ProductVariant.findOne({ sku });
+    // Check if SKU already exists within this store
+    const existingSku = await ProductVariant.findOne({ storeId: product.storeId, sku });
     if (existingSku) {
-      throw new AppError('SKU already exists', 400);
+      throw new AppError('SKU already exists in this store', 409);
     }
 
     const variant = await ProductVariant.create({
       productId,
+      storeId: product.storeId,
       name,
       sku,
       price,
@@ -138,11 +155,11 @@ export const updateVariant = async (req: AuthRequest, res: Response, next: NextF
     }
     await assertCanManageProductVariants(req, product);
 
-    // Check if new SKU conflicts with existing
+    // Check if new SKU conflicts with existing in this store
     if (sku && sku !== variant.sku) {
-      const existingSku = await ProductVariant.findOne({ sku });
+      const existingSku = await ProductVariant.findOne({ storeId: product.storeId, sku });
       if (existingSku) {
-        throw new AppError('SKU already exists', 400);
+        throw new AppError('SKU already exists in this store', 409);
       }
     }
 
@@ -239,15 +256,19 @@ export const bulkCreateVariants = async (req: AuthRequest, res: Response, next: 
       throw new AppError('Duplicate SKUs are not allowed in the same request', 400);
     }
 
-    const existingSkus = await ProductVariant.find({ sku: { $in: skus } });
+    const existingSkus = await ProductVariant.find({
+      storeId: product.storeId,
+      sku: { $in: skus },
+    });
     if (existingSkus.length > 0) {
-      throw new AppError('One or more SKUs already exist', 400);
+      throw new AppError('One or more SKUs already exist in this store', 409);
     }
 
     const createdVariants = await ProductVariant.insertMany(
       variants.map((v: any) => ({
         ...v,
         productId,
+        storeId: product.storeId,
         images: v.images || [],
         featuredImageIndex: v.featuredImageIndex || 0,
         compareAtPrice: v.compareAtPrice,

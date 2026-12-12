@@ -21,6 +21,9 @@ export interface AuthRequest extends Request {
 }
 
 export const authenticate = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  if (req.user) {
+    return next();
+  }
   try {
     const authHeader = req.headers.authorization;
 
@@ -81,7 +84,12 @@ export const optionalAuthenticate = (req: AuthRequest, res: Response, next: Next
     return next();
   }
 
-  return authenticate(req, res, next);
+  return authenticate(req, res, (err?: unknown) => {
+    if (err) {
+      req.user = undefined;
+    }
+    next();
+  });
 };
 
 export const authorize = (...roles: string[]) => {

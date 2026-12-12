@@ -60,10 +60,34 @@ export const useUpdateOrderStatus = (orderId: string) => {
       queryClient.invalidateQueries({
         queryKey: ORDERS_QUERY_KEY,
       });
+      queryClient.invalidateQueries({ queryKey: ['store-stats'] });
     },
     onError: (error: any) => {
       const message = error.response?.data?.message || 'Failed to update order status';
       toast.error(message);
+    },
+  });
+};
+
+export const useReconcileOrderInventory = (orderId: string) => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async () => {
+      const { data } = await apiClient.post(`/orders/${orderId}/reconcile-inventory`);
+      return data;
+    },
+    onSuccess: (data) => {
+      toast.success('Inventory reconciled and order confirmed.');
+      queryClient.setQueryData([...ORDERS_QUERY_KEY, orderId], data);
+      queryClient.invalidateQueries({ queryKey: ORDERS_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: ['store-stats'] });
+    },
+    onError: (error: any) => {
+      toast.error(
+        error.response?.data?.message ||
+          'Unable to reconcile inventory. Verify stock is available first.'
+      );
     },
   });
 };

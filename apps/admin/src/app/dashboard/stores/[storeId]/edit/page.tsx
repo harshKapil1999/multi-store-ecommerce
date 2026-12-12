@@ -1,21 +1,34 @@
 'use client';
 
-import { use } from 'react';
+import { use, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useSelectedStore } from '@/contexts/store-context';
 import { useStore, useUpdateStore } from '@/hooks/useStores';
 import { StoreForm } from '../../store-form';
-import { BillboardManager } from '@/components/BillboardManager';
 import { Card, Button } from '@/components/index';
 import { ArrowLeft, Loader2, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 
-const FRONTEND_URL = process.env.NEXT_PUBLIC_FRONTEND_URL || 'http://localhost:3000';
+const FRONTEND_URL = (process.env.NEXT_PUBLIC_FRONTEND_URL || 'http://localhost:3000').replace(
+  /\/$/,
+  ''
+);
 
 export default function EditStorePage({ params }: { params: Promise<{ storeId: string }> }) {
   const { storeId } = use(params);
   const router = useRouter();
-  const { data: storeData, isLoading } = useStore(storeId);
-  const updateMutation = useUpdateStore(storeId);
+  const { selectedStoreId } = useSelectedStore();
+  const effectiveStoreId =
+    selectedStoreId && storeId !== selectedStoreId ? selectedStoreId : storeId;
+
+  useEffect(() => {
+    if (selectedStoreId && storeId !== selectedStoreId) {
+      router.replace(`/dashboard/stores/${selectedStoreId}/edit`);
+    }
+  }, [selectedStoreId, storeId, router]);
+
+  const { data: storeData, isLoading } = useStore(effectiveStoreId);
+  const updateMutation = useUpdateStore(effectiveStoreId);
 
   const store = storeData?.data;
 

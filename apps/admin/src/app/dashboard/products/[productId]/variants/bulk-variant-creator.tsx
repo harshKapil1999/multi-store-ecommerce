@@ -48,54 +48,71 @@ export function BulkVariantCreator({ product, onClose, onSuccess }: BulkVariantC
   // Individual variant details
   const [variants, setVariants] = useState<VariantToCreate[]>([]);
 
-  // Generate variants when values selected
+  // Generate variants when attribute selection changes without wiping existing stock/price edits
   useEffect(() => {
     if (!varyingAttribute || selectedValues.size === 0) {
       setVariants([]);
       return;
     }
 
-    const newVariants: VariantToCreate[] = Array.from(selectedValues).map((value) => {
-      const attrs = { ...baseAttributes, [varyingAttribute]: value };
-      const attrString = Object.entries(attrs)
-        .map(([k, v]) => `${v}`)
-        .join(' - ');
+    setVariants((prev) => {
+      const prevByKey = new Map(prev.map((item) => [item.sku, item]));
+      return Array.from(selectedValues).map((value) => {
+        const attrs = { ...baseAttributes, [varyingAttribute]: value };
+        const attrString = Object.values(attrs).join(' - ');
+        const sku = `${product.slug}-${Object.values(attrs).join('-').toLowerCase()}`.replace(/\s+/g, '-');
+        const existing = prevByKey.get(sku);
 
-      return {
-        name: `${product.name} - ${attrString}`,
-        sku: `${product.slug}-${Object.values(attrs).join('-').toLowerCase()}`.replace(/\s+/g, '-'),
-        price: sharedPrice,
-        compareAtPrice: sharedComparePrice,
-        stock: 0,
-        attributes: attrs,
-      };
+        return {
+          name: `${product.name} - ${attrString}`,
+          sku,
+          price: existing && pricingStrategy === 'individual' ? existing.price : sharedPrice,
+          compareAtPrice:
+            existing && pricingStrategy === 'individual'
+              ? existing.compareAtPrice
+              : sharedComparePrice,
+          stock: existing ? existing.stock : 0,
+          attributes: attrs,
+        };
+      });
     });
+  }, [varyingAttribute, selectedValues, baseAttributes, product.name, product.slug]);
 
-    setVariants(newVariants);
-  }, [varyingAttribute, selectedValues, baseAttributes, sharedPrice, sharedComparePrice]);
-
-  // File upload handler
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
+  const uploadFiles = async (files: FileList | File[]) => {
+    const imageFiles = Array.from(files).filter((file) => file.type.startsWith('image/'));
+    if (imageFiles.length === 0) {
+      toast.error('Please select image files only.');
+      return;
+    }
 
     try {
       setUploading(true);
-      const uploadPromises = Array.from(files).map(file => uploadMedia.mutateAsync(file));
+      const uploadPromises = imageFiles.map((file) => uploadMedia.mutateAsync(file));
       const uploaded = await Promise.all(uploadPromises);
-      setSharedImages((prev) => [...prev, ...uploaded.map((u: {url: string}) => u.url)]);
+      setSharedImages((prev) => [...prev, ...uploaded.map((u: { url: string }) => u.url)]);
       toast.success(`${uploaded.length} image(s) uploaded!`);
     } catch (error: any) {
-      toast.error(error.message || 'Failed to upload images');
+      toast.error(error.response?.data?.message || error.message || 'Failed to upload images');
     } finally {
       setUploading(false);
     }
   };
 
+  // File upload handler
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    await uploadFiles(files);
+    e.target.value = '';
+  };
+
   const createVariantsMutation = useMutation({
     mutationFn: async () => {
-      const variantsToCreate = variants.map(v => ({
+      const variantsToCreate = variants.map((v) => ({
         ...v,
+        price: Number.isFinite(v.price) ? v.price : 0,
+        compareAtPrice: Number.isFinite(v.compareAtPrice) ? v.compareAtPrice : 0,
+        stock: Number.isFinite(v.stock) ? Math.max(0, Math.trunc(v.stock)) : 0,
         images: sharedImages,
         featuredImageIndex,
         isActive: true,
@@ -108,11 +125,11 @@ export function BulkVariantCreator({ product, onClose, onSuccess }: BulkVariantC
     },
     onSuccess: () => {
       toast.success(`${variants.length} variants created successfully!`);
-      queryClient.invalidateQueries({ queryKey: ['variants', product._id] });
+      queryClient.invalidateQueries({ queryKey: ['variants', selectedStoreId, product._id] });
       onSuccess();
     },
     onError: (error: any) => {
-      toast.error(error.message || 'Failed to create variants');
+      toast.error(error.response?.data?.message || error.message || 'Failed to create variants');
     },
   });
 
@@ -128,7 +145,12 @@ export function BulkVariantCreator({ product, onClose, onSuccess }: BulkVariantC
             <h2 className="text-2xl font-bold">Bulk Variant Creator</h2>
             <p className="text-sm text-muted-foreground">Create multiple variants at once with shared images</p>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-muted rounded-md transition-colors">
+          <button
+            type="button"
+            aria-label="Close bulk variant creator"
+            onClick={onClose}
+            className="p-2 hover:bg-muted rounded-md transition-colors"
+          >
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -178,7 +200,20 @@ export function BulkVariantCreator({ product, onClose, onSuccess }: BulkVariantC
             </h3>
             <div className="space-y-4">
               <div className="flex items-center justify-center w-full">
-                <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-gray-300 border-dashed rounded-lg cursor-pointer bg-gray-50 dark:hover:bg-bray-800 dark:bg-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:hover:border-gray-500 dark:hover:bg-gray-600">
+                <label
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!uploading && e.dataTransfer.files?.length) {
+                      void uploadFiles(e.dataTransfer.files);
+                    }
+                  }}
+                  className="flex flex-col items-center justify-center w-full h-32 border-2 border-gray-300 border-dashed rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100 dark:bg-gray-800 dark:border-gray-600 dark:hover:border-gray-500 dark:hover:bg-gray-700"
+                >
                     <div className="flex flex-col items-center justify-center pt-5 pb-6">
                         <Plus className="w-8 h-8 mb-3 text-gray-400" />
                         <p className="mb-2 text-sm text-gray-500 dark:text-gray-400"><span className="font-semibold">Click to upload</span> or drag and drop</p>
@@ -199,19 +234,21 @@ export function BulkVariantCreator({ product, onClose, onSuccess }: BulkVariantC
                 <div className="grid grid-cols-5 gap-3">
                   {sharedImages.map((url, idx) => (
                     <div
-                      key={idx}
-                      className={`relative aspect-square border-2 rounded-lg overflow-hidden cursor-pointer transition-all ${
+                      key={`${url}-${idx}`}
+                      className={`group relative aspect-square border-2 rounded-lg overflow-hidden cursor-pointer transition-all ${
                         featuredImageIndex === idx ? 'border-blue-500 ring-2 ring-blue-500/20' : 'border-gray-200 dark:border-gray-800 hover:border-blue-300'
                       }`}
                       onClick={() => setFeaturedImageIndex(idx)}
                     >
-                      <img src={url} alt="" className="w-full h-full object-cover" />
+                      <img src={url} alt={`Shared variant image ${idx + 1}`} className="w-full h-full object-cover" />
                       {featuredImageIndex === idx && (
                         <div className="absolute inset-0 bg-blue-500/10 flex items-center justify-center">
                           <Check className="h-6 w-6 text-white bg-blue-500 rounded-full p-1" />
                         </div>
                       )}
                       <button
+                        type="button"
+                        aria-label={`Remove shared image ${idx + 1}`}
                         onClick={(e) => {
                           e.stopPropagation();
                           setSharedImages(prev => prev.filter((_, i) => i !== idx));
@@ -219,7 +256,7 @@ export function BulkVariantCreator({ product, onClose, onSuccess }: BulkVariantC
                             setFeaturedImageIndex(prev => prev - 1);
                           }
                         }}
-                        className="absolute top-1 right-1 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                        className="absolute top-1 right-1 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -329,9 +366,10 @@ export function BulkVariantCreator({ product, onClose, onSuccess }: BulkVariantC
                     label="Uniform Selling Price (₹)"
                     value={sharedPrice}
                     onChange={(e) => {
-                      const price = parseFloat(e.target.value);
+                      const parsed = parseFloat(e.target.value);
+                      const price = Number.isFinite(parsed) ? parsed : 0;
                       setSharedPrice(price);
-                      setVariants(prev => prev.map(v => ({ ...v, price })));
+                      setVariants((prev) => prev.map((v) => ({ ...v, price })));
                     }}
                   />
                   <FormInput
@@ -339,9 +377,10 @@ export function BulkVariantCreator({ product, onClose, onSuccess }: BulkVariantC
                     label="Uniform MRP (₹)"
                     value={sharedComparePrice}
                     onChange={(e) => {
-                      const comparePrice = parseFloat(e.target.value);
+                      const parsed = parseFloat(e.target.value);
+                      const comparePrice = Number.isFinite(parsed) ? parsed : 0;
                       setSharedComparePrice(comparePrice);
-                      setVariants(prev => prev.map(v => ({ ...v, compareAtPrice: comparePrice })));
+                      setVariants((prev) => prev.map((v) => ({ ...v, compareAtPrice: comparePrice })));
                     }}
                   />
                 </div>
@@ -349,7 +388,7 @@ export function BulkVariantCreator({ product, onClose, onSuccess }: BulkVariantC
 
               <div className="space-y-3 px-1">
                 {variants.map((variant, idx) => (
-                  <div key={idx} className="flex items-center gap-4 p-4 bg-gray-50 dark:bg-gray-950/50 border border-gray-100 dark:border-gray-800 rounded-xl">
+                  <div key={variant.sku} className="flex items-center gap-4 p-4 bg-gray-50 dark:bg-gray-950/50 border border-gray-100 dark:border-gray-800 rounded-xl">
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold text-sm truncate">{variant.name}</p>
                       <p className="text-[10px] text-muted-foreground font-mono truncate uppercase tracking-tighter opacity-70">{variant.sku}</p>
@@ -361,9 +400,11 @@ export function BulkVariantCreator({ product, onClose, onSuccess }: BulkVariantC
                           label="Price"
                           value={variant.price}
                           onChange={(e) => {
-                            const newVariants = [...variants];
-                            newVariants[idx].price = parseFloat(e.target.value);
-                            setVariants(newVariants);
+                            const parsed = parseFloat(e.target.value);
+                            const price = Number.isFinite(parsed) ? parsed : 0;
+                            setVariants((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, price } : item))
+                            );
                           }}
                           className="w-28 text-xs"
                         />
@@ -372,9 +413,13 @@ export function BulkVariantCreator({ product, onClose, onSuccess }: BulkVariantC
                           label="MRP"
                           value={variant.compareAtPrice}
                           onChange={(e) => {
-                            const newVariants = [...variants];
-                            newVariants[idx].compareAtPrice = parseFloat(e.target.value);
-                            setVariants(newVariants);
+                            const parsed = parseFloat(e.target.value);
+                            const compareAtPrice = Number.isFinite(parsed) ? parsed : 0;
+                            setVariants((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, compareAtPrice } : item
+                              )
+                            );
                           }}
                           className="w-28 text-xs"
                         />
@@ -382,12 +427,16 @@ export function BulkVariantCreator({ product, onClose, onSuccess }: BulkVariantC
                     )}
                     <FormInput
                       type="number"
+                      min={0}
+                      step={1}
                       label="Stock"
                       value={variant.stock}
                       onChange={(e) => {
-                        const newVariants = [...variants];
-                        newVariants[idx].stock = parseInt(e.target.value);
-                        setVariants(newVariants);
+                        const parsed = parseInt(e.target.value, 10);
+                        const stock = Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+                        setVariants((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, stock } : item))
+                        );
                       }}
                       className="w-24 text-xs"
                     />
@@ -405,7 +454,7 @@ export function BulkVariantCreator({ product, onClose, onSuccess }: BulkVariantC
               {variants.length} Variant(s) ready
             </span>
             <span className="text-[10px] text-muted-foreground">
-              {sharedImages.length} images will be shared
+              {sharedImages.length} shared image(s) selected (optional)
             </span>
           </div>
           <div className="flex gap-3">
@@ -414,7 +463,7 @@ export function BulkVariantCreator({ product, onClose, onSuccess }: BulkVariantC
             </Button>
             <Button
               onClick={() => createVariantsMutation.mutate()}
-              disabled={variants.length === 0 || sharedImages.length === 0 || createVariantsMutation.isPending}
+              disabled={variants.length === 0 || createVariantsMutation.isPending}
               className="bg-blue-600 hover:bg-blue-700 text-white min-w-[150px]"
             >
               {createVariantsMutation.isPending ? (

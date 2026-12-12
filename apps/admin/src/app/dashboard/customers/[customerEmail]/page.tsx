@@ -11,17 +11,24 @@ export default function CustomerDetailPage() {
   const params = useParams<{ customerEmail: string }>();
   const router = useRouter();
   const { selectedStoreId } = useSelectedStore();
-  const email = decodeURIComponent(params.customerEmail || '');
-  const { data: customer, isLoading } = useCustomer(selectedStoreId || undefined, email);
+  let email = '';
+  try {
+    email = decodeURIComponent(params.customerEmail || '');
+  } catch {
+    email = '';
+  }
+  const { data: customer, isLoading, error } = useCustomer(selectedStoreId || undefined, email || undefined);
 
   if (isLoading) {
     return <div className="flex min-h-[400px] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>;
   }
 
-  if (!customer) {
+  if (error || !customer) {
     return (
       <Card className="p-12 text-center">
-        <p className="text-muted-foreground">Customer not found for this store</p>
+        <p className="text-muted-foreground">
+          {error ? 'Unable to load customer details. Please try again.' : 'Customer not found for this store'}
+        </p>
         <Button variant="ghost" className="mt-4" onClick={() => router.push('/dashboard/customers')}>
           <ArrowLeft className="mr-2 h-4 w-4" /> Back to Customers
         </Button>

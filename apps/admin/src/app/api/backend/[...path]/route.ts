@@ -32,8 +32,12 @@ async function forward(request: NextRequest, context: RouteContext) {
   }
 
   const { path } = await context.params;
-  if (path[0] === 'platform')
-    return NextResponse.json({ message: 'Use the platform sign-in.' }, { status: 403 });
+  if (
+    !path.length ||
+    path[0]?.toLowerCase() === 'platform' ||
+    path.some((segment) => segment === '.' || segment === '..')
+  )
+    return NextResponse.json({ message: 'Forbidden path' }, { status: 403 });
   const incomingUrl = new URL(request.url);
   const targetUrl = `${API_BASE_URL}/${path.map(encodeURIComponent).join('/')}${incomingUrl.search}`;
   const headers = new Headers();
@@ -69,7 +73,12 @@ async function forward(request: NextRequest, context: RouteContext) {
       if (value) responseHeaders.set(name, value);
     }
 
-    return new NextResponse(await backendResponse.arrayBuffer(), {
+    const bodyBytes =
+      backendResponse.status === 204 || backendResponse.status === 304
+        ? null
+        : await backendResponse.arrayBuffer();
+
+    return new NextResponse(bodyBytes, {
       status: backendResponse.status,
       headers: responseHeaders,
     });

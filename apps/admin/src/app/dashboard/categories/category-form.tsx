@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { Loader2 } from 'lucide-react';
 import {
   Button,
   Card,
@@ -13,7 +14,6 @@ import {
   FormCheckbox,
   FormSelect,
   MediaUpload,
-  BillboardSelect,
 } from '@/components/index';
 import type { Category, CreateCategoryInput, UpdateCategoryInput } from '@repo/types';
 import { useCategories } from '@/hooks/useCategories';
@@ -51,13 +51,30 @@ export function CategoryForm({
       ? categoriesData.data
       : [];
 
-  // Filter out current category (can't be parent of itself) and show only root categories
-  const parentOptions = allCategories
-    .filter((cat: Category) => (category ? cat._id !== category._id : true))
-    .map((cat: Category) => ({
-      value: cat._id,
-      label: cat.parentId ? `↳ ${cat.name}` : cat.name,
-    }));
+  // Exclude current category and all of its descendants to prevent circular parent trees
+  const parentOptions = useMemo(() => {
+    const excluded = new Set<string>();
+    if (category) {
+      excluded.add(category._id);
+      let added = true;
+      while (added) {
+        added = false;
+        for (const cat of allCategories as Category[]) {
+          if (cat.parentId && excluded.has(cat.parentId) && !excluded.has(cat._id)) {
+            excluded.add(cat._id);
+            added = true;
+          }
+        }
+      }
+    }
+
+    return allCategories
+      .filter((cat: Category) => !excluded.has(cat._id))
+      .map((cat: Category) => ({
+        value: cat._id,
+        label: cat.parentId ? `↳ ${cat.name}` : cat.name,
+      }));
+  }, [allCategories, category]);
 
   const {
     register,
@@ -103,12 +120,12 @@ export function CategoryForm({
   }, [nameValue, category, setValue]);
 
   const handleFormSubmit = async (data: any) => {
-    // Remove empty optional fields
+    // Preserve empty strings when editing so existing optional fields / parentId can be cleared
     const cleanedData = {
       ...data,
-      imageUrl: data.imageUrl || undefined,
-      description: data.description || undefined,
-      parentId: data.parentId || undefined,
+      imageUrl: category ? (data.imageUrl ?? '') : (data.imageUrl || undefined),
+      description: category ? (data.description ?? '') : (data.description || undefined),
+      parentId: category ? (data.parentId || '') : (data.parentId || undefined),
     };
     const { billboards: _banners, ...details } = cleanedData;
     await onSubmit(details);
@@ -122,7 +139,7 @@ export function CategoryForm({
           <div className="space-y-4">
             <FormInput
               label="Category Name"
-              placeholder="Running Shoes"
+              placeholder="Featured Collection"
               required
               error={errors.name?.message as string | undefined}
               {...register('name')}
@@ -130,7 +147,7 @@ export function CategoryForm({
 
             <FormInput
               label="Slug"
-              placeholder="running-shoes"
+              placeholder="featured-collection"
               helperText="URL-friendly identifier"
               required
               error={errors.slug?.message as string | undefined}
@@ -171,7 +188,17 @@ export function CategoryForm({
             />
             {imageUrl && (
               <div className="mt-4">
-                <p className="text-sm font-medium mb-2">Preview</p>
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-sm font-medium">Preview</p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setValue('imageUrl', '')}
+                  >
+                    Remove image
+                  </Button>
+                </div>
                 <div className="relative w-full h-48 bg-muted rounded-lg overflow-hidden">
                   <img
                     src={imageUrl}
@@ -223,7 +250,7 @@ export function CategoryForm({
 
       <div className="flex gap-2 justify-end pt-4">
         <Button type="submit" disabled={isLoading}>
-          {isLoading && <span className="animate-spin mr-2">⏳</span>}
+          {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {category ? 'Update Category' : 'Create Category'}
         </Button>
       </div>

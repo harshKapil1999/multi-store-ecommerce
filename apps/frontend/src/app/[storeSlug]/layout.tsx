@@ -8,7 +8,13 @@ export async function generateMetadata({ params }: { params: Promise<{ storeSlug
   const { storeSlug } = await params;
   const store = await getStore(storeSlug).catch(() => null);
   if (!store) return { title: 'Store not found', robots: { index: false } };
-  return pageMetadata(store.seo?.title || `${store.name} | Crabtile`, store.seo?.description || store.description || `Shop ${store.name} at Crabtile. Explore available products, prices and delivery within India.`, `/${storeSlug}`, store.seo?.image || store.logo);
+  return pageMetadata(
+    store.seo?.title || store.name,
+    store.seo?.description || store.description || `Shop ${store.name}. Explore available products, prices and delivery within India.`,
+    `/${storeSlug}`,
+    store.seo?.image || store.logo,
+    store.name
+  );
 }
 export default async function Layout({ children, params }: { children: ReactNode; params: Promise<{ storeSlug: string }> }) {
   const { storeSlug } = await params;

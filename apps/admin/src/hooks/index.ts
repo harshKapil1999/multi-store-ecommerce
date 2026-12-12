@@ -24,3 +24,6 @@ export * from './useCustomers';
 
 // Transaction Hooks
 export * from './useTransactions';
+
+// Page Hooks
+export * from './usePages';

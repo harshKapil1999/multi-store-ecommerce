@@ -27,7 +27,9 @@ export const validateStoreContext = async (
       throw new AppError('A valid store ID is required', 400);
     }
 
-    const store = await Store.findById(storeId);
+    const store = await Store.findById(storeId)
+      .select('_id owner isActive platformSuspended')
+      .lean();
     if (!store) {
       throw new AppError('Store not found', 404);
     }

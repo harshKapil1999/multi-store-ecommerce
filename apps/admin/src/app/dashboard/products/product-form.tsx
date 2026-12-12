@@ -1,14 +1,14 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { useForm, Controller, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Button, FormInput, FormTextarea, FormCheckbox, FormSelect, MediaUpload, Card } from '@/components/index';
 import { MediaGalleryUpload } from '@/components/MediaGalleryUpload';
-import type { Product, CreateProductInput, UpdateProductInput, Attribute, Media } from '@repo/types';
+import type { Product, CreateProductInput, UpdateProductInput } from '@repo/types';
 import { useCategories } from '@/hooks/useCategories';
-import { X, Plus } from 'lucide-react';
+import { X, Plus, Loader2 } from 'lucide-react';
 
 const attributeSchema = z.object({
   name: z.string().min(1, 'Attribute name is required'),
@@ -34,15 +34,18 @@ const productSchema = z.object({
     order: z.number().optional(),
     alt: z.string().optional(),
   })).default([]),
-  mrp: z.coerce.number().positive('MRP must be positive'),
-  sellingPrice: z.coerce.number().positive('Selling price must be positive'),
-  stock: z.coerce.number().nonnegative('Stock must be non-negative'),
+  mrp: z.coerce.number().positive('MRP must be greater than 0'),
+  sellingPrice: z.coerce.number().positive('Selling price must be greater than 0'),
+  stock: z.coerce.number().int('Stock must be a whole number').nonnegative('Stock must be non-negative'),
   isFeatured: z.boolean().default(false),
   isActive: z.boolean().default(true),
   attributes: z.array(attributeSchema).default([]),
   hasVariants: z.boolean().default(false),
   variantOptions: z.array(variantOptionSchema).default([]),
   sku: z.string().optional(), // Optional for products with variants
+}).refine((data) => data.sellingPrice <= data.mrp, {
+  message: 'Selling price cannot be higher than MRP',
+  path: ['sellingPrice'],
 });
 
 interface ProductFormProps {
@@ -147,7 +150,7 @@ export function ProductForm({
           <div className="space-y-4">
             <FormInput
               label="Product Name"
-              placeholder="Nike Air Max"
+              placeholder="Signature Ceramic Mug"
               required
               error={errors.name?.message as string | undefined}
               {...register('name')}
@@ -155,7 +158,7 @@ export function ProductForm({
 
             <FormInput
               label="Slug"
-              placeholder="nike-air-max"
+              placeholder="signature-ceramic-mug"
               helperText="URL-friendly identifier"
               required
               error={errors.slug?.message as string | undefined}
@@ -174,7 +177,7 @@ export function ProductForm({
               required
               options={categories}
               value={watch('categoryId')}
-              onValueChange={(value) => setValue('categoryId', value)}
+              onValueChange={(value) => setValue('categoryId', value, { shouldValidate: true })}
               error={errors.categoryId?.message as string | undefined}
             />
           </div>
@@ -215,9 +218,9 @@ export function ProductForm({
 	          />
 
 	          <FormInput
-	            label="SKU"
+	            label="SKU (Optional)"
 	            placeholder="SKU-001"
-	            helperText="Required for simple products. Variant products can use variant-level SKUs."
+	            helperText="Leave blank to auto-generate a store SKU. Variant products use variant-level SKUs."
 	            error={errors.sku?.message as string | undefined}
 	            {...register('sku')}
 	          />
@@ -352,11 +355,13 @@ export function ProductForm({
                       type="button"
                       variant="ghost"
                       size="icon"
+                      aria-label="Remove option"
                       className="mt-8 text-red-500"
                       onClick={() => {
-                        const current = [...watch('variantOptions')];
-                        current.splice(optIndex, 1);
-                        setValue('variantOptions', current);
+                        const current = (watch('variantOptions') || []).filter(
+                          (_: any, idx: number) => idx !== optIndex
+                        );
+                        setValue('variantOptions', current, { shouldDirty: true });
                       }}
                     >
                       <X className="w-4 h-4" />
@@ -372,18 +377,38 @@ export function ProductForm({
                             className="bg-transparent border-none outline-none text-xs w-20"
                             value={val}
                             onChange={(e) => {
-                              const current = [...watch('variantOptions')];
-                              current[optIndex].values[valIndex] = e.target.value;
-                              setValue('variantOptions', current);
+                              const nextValue = e.target.value;
+                              const current = (watch('variantOptions') || []).map(
+                                (item: any, idx: number) =>
+                                  idx === optIndex
+                                    ? {
+                                        ...item,
+                                        values: (item.values || []).map((v: string, j: number) =>
+                                          j === valIndex ? nextValue : v
+                                        ),
+                                      }
+                                    : item
+                              );
+                              setValue('variantOptions', current, { shouldDirty: true });
                             }}
                           />
                           <button
                             type="button"
-                            className="p-1 hover:bg-gray-100 rounded-full"
+                            aria-label="Remove value"
+                            className="p-1 hover:bg-muted rounded-full"
                             onClick={() => {
-                              const current = [...watch('variantOptions')];
-                              current[optIndex].values.splice(valIndex, 1);
-                              setValue('variantOptions', current);
+                              const current = (watch('variantOptions') || []).map(
+                                (item: any, idx: number) =>
+                                  idx === optIndex
+                                    ? {
+                                        ...item,
+                                        values: (item.values || []).filter(
+                                          (_: string, j: number) => j !== valIndex
+                                        ),
+                                      }
+                                    : item
+                              );
+                              setValue('variantOptions', current, { shouldDirty: true });
                             }}
                           >
                             <X className="w-3 h-3" />
@@ -396,9 +421,13 @@ export function ProductForm({
                         size="sm"
                         className="rounded-full h-8 px-3 text-xs"
                         onClick={() => {
-                          const current = [...watch('variantOptions')];
-                          current[optIndex].values.push('');
-                          setValue('variantOptions', current);
+                          const current = (watch('variantOptions') || []).map(
+                            (item: any, idx: number) =>
+                              idx === optIndex
+                                ? { ...item, values: [...(item.values || []), ''] }
+                                : item
+                          );
+                          setValue('variantOptions', current, { shouldDirty: true });
                         }}
                       >
                         <Plus className="w-3 h-3 mr-1" />
@@ -426,7 +455,7 @@ export function ProductForm({
           <div className="space-y-2">
             <label className="text-sm font-medium">Featured Image <span className="text-red-500">*</span></label>
             <MediaUpload
-              onMediaUploaded={(url) => setValue('featuredImage', url)}
+              onMediaUploaded={(url) => setValue('featuredImage', url, { shouldValidate: true })}
               accept="image/*"
               maxSize={50}
             />
@@ -497,7 +526,7 @@ export function ProductForm({
 
       <div className="flex gap-2 justify-end pt-4">
         <Button type="submit" disabled={isLoading}>
-          {isLoading && <span className="animate-spin mr-2">⏳</span>}
+          {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {product ? 'Update Product' : 'Create Product'}
         </Button>
       </div>

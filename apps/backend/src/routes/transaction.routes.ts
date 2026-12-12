@@ -13,7 +13,7 @@ router.get(
   authorize('admin', 'store_owner'),
   transactionController.getTransactionsByStore
 );
-router.get('/order/:orderId', transactionController.getTransactionByOrderId);
-router.get('/:id', transactionController.getTransactionById);
+router.get('/order/:orderId', authorize('admin', 'store_owner'), transactionController.getTransactionByOrderId);
+router.get('/:id', authorize('admin', 'store_owner'), transactionController.getTransactionById);
 
 export default router;

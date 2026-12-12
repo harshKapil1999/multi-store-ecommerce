@@ -8,7 +8,7 @@ const router: Router = Router();
 
 // Public routes
 router.get('/products/:productId/variants', optionalAuthenticate, variantController.getVariantsByProduct);
-router.get('/variants/:id', variantController.getVariantById);
+router.get('/variants/:id', optionalAuthenticate, variantController.getVariantById);
 
 // Admin routes
 router.post('/products/:productId/variants', authenticate, authorize('admin', 'store_owner'), validate(variantSchema), variantController.createVariant);

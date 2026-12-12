@@ -21,7 +21,19 @@ export const useAuth = create<AuthState>()(
                 set({ user, token, isAuthenticated: true });
             },
             logout: () => {
-                localStorage.removeItem('token');
+                if (typeof window !== 'undefined') {
+                    localStorage.removeItem('token');
+                    try {
+                        for (let i = sessionStorage.length - 1; i >= 0; i--) {
+                            const key = sessionStorage.key(i);
+                            if (key && key.startsWith('checkout-')) {
+                                sessionStorage.removeItem(key);
+                            }
+                        }
+                    } catch {
+                        // Ignore storage access failures in private modes
+                    }
+                }
                 set({ user: null, token: null, isAuthenticated: false });
             },
         }),

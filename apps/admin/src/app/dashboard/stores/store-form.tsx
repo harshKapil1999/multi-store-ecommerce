@@ -1,29 +1,22 @@
 'use client';
 
 import { useEffect } from 'react';
+import Link from 'next/link';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { toast } from 'sonner';
 import {
   Button,
   Card,
   FormInput,
   FormTextarea,
   MediaUpload,
-  BillboardSelect,
   FormCheckbox,
 } from '@/components/index';
-import { Checkbox } from '@/components/ui/checkbox';
-import type { CreateStoreRequest, UpdateStoreRequest, Store, HomeSectionConfig } from '@repo/types';
-import { DEFAULT_HOME_SECTIONS, DEFAULT_COMMERCE_SETTINGS } from '@repo/types';
-import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
-import { useCategories } from '@/hooks/useCategories';
-import { useProducts } from '@/hooks/useProducts';
-
-const normalizeHomeSections = (sections?: HomeSectionConfig[]) =>
-  [...(sections === undefined ? DEFAULT_HOME_SECTIONS : sections)].sort(
-    (a, b) => a.order - b.order
-  );
+import type { CreateStoreRequest, UpdateStoreRequest, Store } from '@repo/types';
+import { DEFAULT_COMMERCE_SETTINGS } from '@repo/types';
+import { Loader2, Plus, X } from 'lucide-react';
 
 const storeSchema = z.object({
   name: z.string().min(1, 'Store name is required'),
@@ -34,30 +27,33 @@ const storeSchema = z.object({
   domain: z.string().optional(),
   description: z.string().optional(),
   logo: z.string().optional(),
-  homeBillboards: z.array(z.string()).optional(),
   commerce: z.object({
-    businessName: z.string().min(1),
-    supportEmail: z.string().email(),
+    businessName: z.string().min(1, 'Legal business name is required'),
+    supportEmail: z.string().email('Enter a valid support email'),
     supportPhone: z.string().optional(),
     grievanceName: z.string().optional(),
-    grievanceEmail: z.string().optional(),
+    grievanceEmail: z
+      .string()
+      .email('Enter a valid grievance email')
+      .or(z.literal(''))
+      .optional(),
     gstin: z.string().optional(),
-    businessAddress: z.string().min(1),
-    shippingFee: z.number().min(0),
-    freeShippingThreshold: z.number().min(0),
+    businessAddress: z.string().min(1, 'Business address is required'),
+    shippingFee: z.coerce.number().min(0, 'Shipping fee cannot be negative'),
+    freeShippingThreshold: z.coerce.number().min(0, 'Threshold cannot be negative'),
     codEnabled: z.boolean(),
     onlinePaymentsEnabled: z.boolean().optional(),
-    processingDays: z.number().int().min(0),
-    deliveryMinDays: z.number().int().min(1),
-    deliveryMaxDays: z.number().int().min(1),
-    returnDays: z.number().int().min(1),
-    refundDays: z.number().int().min(1),
+    processingDays: z.coerce.number().int().min(0, 'Must be 0 or more'),
+    deliveryMinDays: z.coerce.number().int().min(1, 'Must be at least 1'),
+    deliveryMaxDays: z.coerce.number().int().min(1, 'Must be at least 1'),
+    returnDays: z.coerce.number().int().min(1, 'Must be at least 1'),
+    refundDays: z.coerce.number().int().min(1, 'Must be at least 1'),
   }),
   seo: z
     .object({
-      title: z.string().max(70).optional(),
-      description: z.string().max(180).optional(),
-      image: z.string().optional(),
+      title: z.string().max(70, 'SEO title cannot exceed 70 characters').optional(),
+      description: z.string().max(180, 'SEO description cannot exceed 180 characters').optional(),
+      image: z.string().url('Enter a valid image URL').or(z.literal('')).optional(),
     })
     .optional(),
   topBar: z
@@ -78,52 +74,9 @@ const storeSchema = z.object({
         .default([]),
     })
     .optional(),
-  homeSections: z
-    .array(
-      z.object({
-        id: z.string(),
-        billboardIds: z.array(z.string()).optional(),
-        showFilters: z.boolean().optional(),
-        showSorting: z.boolean().optional(),
-        showProductCount: z.boolean().optional(),
-        type: z.enum([
-          'hero',
-          'banner',
-          'catalog',
-          'page_heading',
-          'values',
-          'story',
-          'steps',
-          'featured_categories',
-          'category_collection',
-          'spotlight',
-          'featured_products',
-          'editorial_spotlight',
-          'newsletter',
-        ]),
-        title: z.string().min(1),
-        subtitle: z.string().optional(),
-        isVisible: z.boolean(),
-        order: z.number(),
-        categoryIds: z.array(z.string()).optional(),
-        productIds: z.array(z.string()).optional(),
-        limit: z.number().optional(),
-        layout: z.enum(['grid', 'carousel']).optional(),
-        buttonLabel: z.string().optional(),
-        consentText: z.string().optional(),
-        eyebrow: z.string().optional(),
-        imageUrl: z.string().optional(),
-        imageAlt: z.string().optional(),
-        imageCaption: z.string().optional(),
-        content: z.string().optional(),
-        ctaLink: z.string().optional(),
-        items: z.array(z.object({ title: z.string(), text: z.string().optional() })).optional(),
-      })
-    )
-    .optional(),
 });
 
-type StoreFormData = any;
+type StoreFormData = z.infer<typeof storeSchema>;
 
 interface StoreFormProps {
   store?: Store;
@@ -132,10 +85,6 @@ interface StoreFormProps {
 }
 
 export function StoreForm({ store, onSubmit, isLoading = false }: StoreFormProps) {
-  const { data: categoriesData } = useCategories(store?._id || '');
-  const { data: productsData } = useProducts(store?._id || '', { limit: 100 });
-  const categories = Array.isArray(categoriesData?.data) ? categoriesData.data : [];
-  const products = Array.isArray(productsData?.data) ? productsData.data : [];
   const {
     register,
     handleSubmit,
@@ -151,12 +100,9 @@ export function StoreForm({ store, onSubmit, isLoading = false }: StoreFormProps
           seo: store.seo || {},
           name: store.name,
           slug: store.slug,
-          domain: store.domain,
-          description: store.description,
-          logo: store.logo,
-          homeBillboards:
-            store.homeBillboards?.map((b: any) => (typeof b === 'string' ? b : b._id)) || [],
-          homeSections: normalizeHomeSections(store.homeSections),
+          domain: store.domain || '',
+          description: store.description || '',
+          logo: store.logo || '',
           topBar: store.topBar || {
             isVisible: true,
             text: '',
@@ -170,8 +116,9 @@ export function StoreForm({ store, onSubmit, isLoading = false }: StoreFormProps
           seo: {},
           name: '',
           slug: '',
-          homeBillboards: [],
-          homeSections: normalizeHomeSections(),
+          domain: '',
+          description: '',
+          logo: '',
           topBar: {
             isVisible: true,
             text: '',
@@ -183,32 +130,6 @@ export function StoreForm({ store, onSubmit, isLoading = false }: StoreFormProps
   });
 
   const nameValue = watch('name');
-  const homeSections = watch('homeSections') || [];
-
-  const updateSection = (index: number, patch: Partial<HomeSectionConfig>) => {
-    setValue(`homeSections.${index}`, { ...homeSections[index], ...patch }, { shouldDirty: true });
-  };
-
-  const moveSection = (index: number, direction: -1 | 1) => {
-    const target = index + direction;
-    if (target < 0 || target >= homeSections.length) return;
-    const reordered = [...homeSections];
-    [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
-    setValue(
-      'homeSections',
-      reordered.map((section, order) => ({ ...section, order })),
-      { shouldDirty: true }
-    );
-  };
-
-  const toggleSelection = (index: number, field: 'categoryIds' | 'productIds', id: string) => {
-    const current = homeSections[index]?.[field] || [];
-    updateSection(index, {
-      [field]: current.includes(id)
-        ? current.filter((value: string) => value !== id)
-        : [...current, id],
-    });
-  };
 
   // Auto-generate slug from name
   useEffect(() => {
@@ -229,19 +150,34 @@ export function StoreForm({ store, onSubmit, isLoading = false }: StoreFormProps
       description: data.description || '',
       logo: data.logo || '',
     };
-    const { homeSections: _sections, homeBillboards: _banners, ...settings } = cleanedData;
-    await onSubmit(settings);
+    await onSubmit(cleanedData as CreateStoreRequest | UpdateStoreRequest);
   };
 
+  const handleFormInvalid = (fieldErrors: any) => {
+    const collectFirstError = (obj: any): string | undefined => {
+      if (!obj || typeof obj !== 'object') return undefined;
+      if (typeof obj.message === 'string') return obj.message;
+      for (const value of Object.values(obj)) {
+        const nested = collectFirstError(value);
+        if (nested) return nested;
+      }
+      return undefined;
+    };
+    toast.error(collectFirstError(fieldErrors) || 'Please review the highlighted store fields.');
+  };
+
+  const commerceErrors = (errors.commerce || {}) as Record<string, { message?: string } | undefined>;
+  const seoErrors = (errors.seo || {}) as Record<string, { message?: string } | undefined>;
+
   return (
-    <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-6">
+    <form onSubmit={handleSubmit(handleFormSubmit, handleFormInvalid)} className="space-y-6">
       <Card className="p-6 space-y-6">
         <div>
           <h3 className="text-lg font-semibold mb-4">Store Information</h3>
           <div className="space-y-4">
             <FormInput
               label="Store Name"
-              placeholder="Nike Store"
+              placeholder="Acme Goods"
               required
               error={errors.name?.message as string}
               {...register('name')}
@@ -249,7 +185,7 @@ export function StoreForm({ store, onSubmit, isLoading = false }: StoreFormProps
 
             <FormInput
               label="Slug"
-              placeholder="nike-store"
+              placeholder="acme-goods"
               helperText="URL-friendly identifier (lowercase alphanumeric with hyphens)"
               required
               error={errors.slug?.message as string}
@@ -283,7 +219,12 @@ export function StoreForm({ store, onSubmit, isLoading = false }: StoreFormProps
           checkout. Review them before accepting orders.
         </p>
         <div className="grid gap-4 md:grid-cols-2">
-          <FormInput label="Legal business name" {...register('commerce.businessName')} />
+          <FormInput
+            label="Legal business name"
+            required
+            error={commerceErrors.businessName?.message}
+            {...register('commerce.businessName')}
+          />
           <Controller
             name="commerce.supportEmail"
             control={control}
@@ -291,19 +232,39 @@ export function StoreForm({ store, onSubmit, isLoading = false }: StoreFormProps
               <FormInput
                 label="Support email"
                 type="email"
+                required
                 autoComplete="off"
                 {...field}
                 value={field.value || ''}
-                error={errors.commerce && (errors.commerce as any).supportEmail?.message}
+                error={commerceErrors.supportEmail?.message}
               />
             )}
           />
-          <FormInput label="Support phone (optional)" {...register('commerce.supportPhone')} />
-          <FormInput label="Grievance officer name" {...register('commerce.grievanceName')} />
-          <FormInput label="Grievance contact email" {...register('commerce.grievanceEmail')} />
-          <FormInput label="GSTIN (if registered)" {...register('commerce.gstin')} />
+          <FormInput
+            label="Support phone (optional)"
+            error={commerceErrors.supportPhone?.message}
+            {...register('commerce.supportPhone')}
+          />
+          <FormInput
+            label="Grievance officer name"
+            error={commerceErrors.grievanceName?.message}
+            {...register('commerce.grievanceName')}
+          />
+          <FormInput
+            label="Grievance contact email"
+            type="email"
+            error={commerceErrors.grievanceEmail?.message}
+            {...register('commerce.grievanceEmail')}
+          />
+          <FormInput
+            label="GSTIN (if registered)"
+            error={commerceErrors.gstin?.message}
+            {...register('commerce.gstin')}
+          />
           <FormInput
             label="Business / correspondence address"
+            required
+            error={commerceErrors.businessAddress?.message}
             {...register('commerce.businessAddress')}
           />
           {(
@@ -322,6 +283,7 @@ export function StoreForm({ store, onSubmit, isLoading = false }: StoreFormProps
               label={label}
               type="number"
               min={0}
+              error={commerceErrors[field]?.message}
               {...register(`commerce.${field}`, { valueAsNumber: true })}
             />
           ))}
@@ -354,16 +316,19 @@ export function StoreForm({ store, onSubmit, isLoading = false }: StoreFormProps
         <FormInput
           label="SEO title (up to 70 characters)"
           maxLength={70}
+          error={seoErrors.title?.message}
           {...register('seo.title')}
         />
         <FormTextarea
           label="SEO description (up to 180 characters)"
           maxLength={180}
+          error={seoErrors.description?.message}
           {...register('seo.description')}
         />
         <FormInput
           label="Social sharing image URL (optional)"
           type="url"
+          error={seoErrors.image?.message}
           {...register('seo.image')}
         />
       </Card>
@@ -418,8 +383,8 @@ export function StoreForm({ store, onSubmit, isLoading = false }: StoreFormProps
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <FormInput
-                label="Left Side Text (e.g. Jordan)"
-                placeholder="Jordan"
+                label="Left Side Text (Optional)"
+                placeholder="Brand label"
                 {...register('topBar.text')}
               />
               <FormInput
@@ -496,15 +461,15 @@ export function StoreForm({ store, onSubmit, isLoading = false }: StoreFormProps
           <p className="text-sm text-muted-foreground">
             Manage the homepage, product listing and category layouts in one place.
           </p>
-          <a className="merchant-secondary" href="/dashboard/storefront">
+          <Link className="merchant-secondary" href="/dashboard/storefront">
             Open storefront editor →
-          </a>
+          </Link>
         </Card>
       )}
 
       <div className="flex gap-2 justify-end pt-4">
         <Button type="submit" disabled={isLoading}>
-          {isLoading && <span className="animate-spin mr-2">⏳</span>}
+          {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {store ? 'Update Store' : 'Create Store'}
         </Button>
       </div>

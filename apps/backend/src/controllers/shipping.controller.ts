@@ -29,7 +29,6 @@ async function authorizedOrder(req: AuthRequest, manage = false) {
     return order;
   if (
     !manage &&
-    user.role === 'customer' &&
     (order.customer.userId === user.id ||
       order.customer.email.toLowerCase() === user.email.toLowerCase())
   )
@@ -127,7 +126,7 @@ export const createShipment = async (req: AuthRequest, res: Response, next: Next
       });
       res.status(201).json({ success: true, data: shipment });
     } catch (error) {
-      if (error instanceof AppError && error.statusCode === 503)
+      if (error instanceof AppError && [400, 422, 503].includes(error.statusCode))
         await getDB().delete(ShipmentTable).where(eq(ShipmentTable.orderId, order._id));
       else await setShipment(order._id, { state: 'needs_review' });
       throw error;
@@ -211,20 +210,29 @@ export const shipmentAction = async (req: AuthRequest, res: Response, next: Next
         changes = { state: 'cancellation_pending', operation: null };
       }
       const updated = await setShipment(order._id, changes);
-      if (updated.awb)
-        await Order.updateOne(
-          { _id: order._id },
-          {
-            $set: {
-              'fulfillment.carrier': updated.courier || 'Shiprocket',
-              'fulfillment.trackingNumber': updated.awb,
-              'fulfillment.trackingUrl': `https://shiprocket.co/tracking/${encodeURIComponent(updated.awb)}`,
-            },
-          }
-        );
+      if (updated.awb) {
+        try {
+          await Order.updateOne(
+            { _id: order._id },
+            {
+              $set: {
+                'fulfillment.carrier': updated.courier || 'Shiprocket',
+                'fulfillment.trackingNumber': updated.awb,
+                'fulfillment.trackingUrl': `https://shiprocket.co/tracking/${encodeURIComponent(updated.awb)}`,
+              },
+            }
+          );
+        } catch (syncError) {
+          console.error('Failed to mirror shipment AWB to order fulfillment', syncError);
+        }
+      }
       res.json({ success: true, data: updated });
     } catch (error) {
-      await setShipment(order._id, { state: 'needs_review' });
+      if (action === 'label') {
+        await setShipment(order._id, { operation: null });
+      } else {
+        await setShipment(order._id, { state: 'needs_review' });
+      }
       throw error;
     }
   } catch (error) {
@@ -302,7 +310,11 @@ export const shippingWebhook = async (req: Request, res: Response, next: NextFun
       .from(ShipmentTable)
       .where(eq(ShipmentTable.providerOrderId, String(input.sr_order_id)));
     if (!shipment) throw new AppError('Shipment has not been reconciled yet.', 409);
-    if (shipment.awb && input.awb !== shipment.awb)
+    const incomingStatus = input.current_status.toUpperCase();
+    const isCancelWebhook = ['CANCELLED', 'CANCELED'].includes(incomingStatus);
+    if (shipment.awb && input.awb && input.awb !== shipment.awb)
+      throw new AppError('Shipment tracking number mismatch', 409);
+    if (shipment.awb && !input.awb && !isCancelWebhook)
       throw new AppError('Shipment tracking number mismatch', 409);
     // Shiprocket sends DD MM YYYY HH:mm:ss in IST.
     const match = input.current_timestamp.match(/^(\d{2}) (\d{2}) (\d{4}) (\d{2}:\d{2}:\d{2})$/);

@@ -1,7 +1,7 @@
 'use client';
 
 import { storeHref } from '@repo/utils';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@/lib/store-context';
 import Link from 'next/link';
 import { TopBar } from './TopBar';
@@ -27,30 +27,27 @@ type SearchSuggestion = {
 };
 
 export function Navbar() {
-  const { store, isLoading } = useStore();
-  const [categories, setCategories] = useState<CategoryWithChildren[]>([]);
+  const { store, categories, isLoading } = useStore();
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const desktopSearchRef = useRef<HTMLFormElement>(null);
   const router = useRouter();
-  const { getItemCount } = useCart();
-  const { items: wishlistItems } = useWishlist();
-  const { isAuthenticated } = useAuth();
+  const itemCount = useCart((state) => (store ? state.getItemCount(store._id) : 0));
+  const wishlistCount = useWishlist((state) =>
+    store ? state.items.filter((item) => item.storeId === store._id).length : 0
+  );
+  const isAuthenticated = useAuth((state) => state.isAuthenticated);
 
   useEffect(() => {
-    if (store?._id) {
-      api
-        .get<CategoryWithChildren[]>(`/stores/${store._id}/categories/tree`)
-        .then((data) => {
-          if (Array.isArray(data)) setCategories(data);
-        })
-        .catch((err) => console.error(err));
-    }
-  }, [store?._id]);
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     const query = searchQuery.trim();
@@ -65,7 +62,8 @@ export function Navbar() {
       setIsSearching(true);
       api
         .get<SearchSuggestion[]>(
-          `/stores/${store._id}/products/search/suggestions?search=${encodeURIComponent(query)}&limit=6`
+          `/stores/${store._id}/products/search/suggestions?search=${encodeURIComponent(query)}&limit=6`,
+          { signal: controller.signal }
         )
         .then((data) => {
           if (!controller.signal.aborted) setSuggestions(Array.isArray(data) ? data : []);
@@ -83,6 +81,26 @@ export function Navbar() {
       window.clearTimeout(timeout);
     };
   }, [searchQuery, store?._id]);
+
+  useEffect(() => {
+    const onPointerDown = (event: MouseEvent) => {
+      if (desktopSearchRef.current && !desktopSearchRef.current.contains(event.target as Node)) {
+        setIsSuggestionsOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsSuggestionsOpen(false);
+        setIsSearchOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
 
   useEffect(() => {
     if (!isSearchOpen) return;
@@ -134,8 +152,9 @@ export function Navbar() {
             cat.children && cat.children.length > 0 ? buildDropdownColumns(cat.children) : [],
         }));
 
-  const itemCount = getItemCount(store._id);
-  const wishlistCount = wishlistItems.filter((item) => item.storeId === store._id).length;
+  const safeItemCount = mounted ? itemCount : 0;
+  const safeWishlistCount = mounted ? wishlistCount : 0;
+  const safeAuthenticated = mounted ? isAuthenticated : false;
 
   const handleSearch = (event: React.FormEvent) => {
     event.preventDefault();
@@ -146,12 +165,14 @@ export function Navbar() {
     const query = searchQuery.trim();
     if (query) {
       setIsSearchOpen(false);
+      setIsSuggestionsOpen(false);
       router.push(`/${store.slug}/search?q=${encodeURIComponent(query)}`);
     }
   };
 
   const searchSuggestions = (mobile = false) => {
     if (searchQuery.trim().length < 2) return null;
+    if (!mobile && !isSuggestionsOpen) return null;
 
     return (
       <div
@@ -215,29 +236,29 @@ export function Navbar() {
     <>
       <header className="sticky top-0 w-full z-50 bg-white dark:bg-black border-b border-gray-100 dark:border-white/10 transition-colors duration-300">
         <TopBar />
-        <div className="container mx-auto px-4 md:px-8 h-16 flex items-center justify-between">
+        <div className="container mx-auto px-4 md:px-8 h-16 flex items-center justify-between gap-4">
           {/* Logo */}
           <Link
             href={`/${store.slug}`}
-            className="z-50 flex max-w-[96px] items-center gap-2 md:max-w-none"
+            className="z-50 flex max-w-[120px] shrink-0 items-center gap-2 md:max-w-[200px]"
           >
             {store.logo ? (
               <img src={store.logo} alt={store.name} className="h-8 max-w-full object-contain" />
             ) : (
-              <span className="text-2xl font-black tracking-tighter uppercase italic transform -skew-x-12">
+              <span className="text-2xl font-black tracking-tighter uppercase italic transform -skew-x-12 truncate">
                 {store.name}
               </span>
             )}
           </Link>
 
           {/* Desktop Navigation */}
-          <nav className="hidden lg:flex items-center justify-center flex-1 absolute inset-x-0 h-16 z-40">
-            <ul className="flex items-center gap-8 h-full">
+          <nav className="hidden lg:flex items-center justify-center flex-1 min-w-0 h-16 z-40">
+            <ul className="flex items-center gap-6 xl:gap-8 h-full">
               {navItems.map((item, index) => (
-                <li key={index} className="h-full flex items-center group">
+                <li key={index} className="h-full flex items-center group shrink-0">
                   <Link
                     href={item.href || '#'}
-                    className="font-medium text-sm text-gray-900 dark:text-white hover:text-gray-600 dark:hover:text-gray-300 transition-colors py-4 border-b-2 border-transparent hover:border-black dark:hover:border-white"
+                    className="font-medium text-sm text-gray-900 dark:text-white hover:text-gray-600 dark:hover:text-gray-300 transition-colors py-4 border-b-2 border-transparent hover:border-black dark:hover:border-white whitespace-nowrap"
                   >
                     {item.label}
                   </Link>
@@ -250,8 +271,13 @@ export function Navbar() {
           </nav>
 
           {/* Icons / Utilities */}
-          <div className="flex items-center gap-1 md:gap-4 z-50">
-            <form onSubmit={handleSearch} role="search" className="relative hidden md:block">
+          <div className="flex items-center gap-1 md:gap-3 shrink-0 z-50">
+            <form
+              ref={desktopSearchRef}
+              onSubmit={handleSearch}
+              role="search"
+              className="relative hidden md:block"
+            >
               <button
                 type="submit"
                 aria-label="Submit search"
@@ -263,7 +289,11 @@ export function Navbar() {
                 type="text"
                 placeholder="Search"
                 value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
+                onFocus={() => setIsSuggestionsOpen(true)}
+                onChange={(event) => {
+                  setSearchQuery(event.target.value);
+                  setIsSuggestionsOpen(true);
+                }}
                 aria-label={`Search ${store.name}`}
                 className="bg-gray-100 dark:bg-white/10 border-none rounded-full py-2 pl-10 pr-4 text-sm w-40 focus:w-60 transition-all focus:ring-1 focus:ring-gray-300 dark:focus:ring-white/20"
               />
@@ -282,7 +312,7 @@ export function Navbar() {
             <div className="hidden items-center gap-1 md:flex">
               <ThemeToggle />
 
-              {isAuthenticated ? (
+              {safeAuthenticated ? (
                 <Link
                   href={`/${store.slug}/account`}
                   className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-full transition-colors"
@@ -304,31 +334,33 @@ export function Navbar() {
               <Link
                 href={`/${store.slug}/wishlist`}
                 className="relative p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-full transition-colors"
-                aria-label={`Wishlist with ${wishlistCount} items`}
+                aria-label={`Wishlist with ${safeWishlistCount} items`}
               >
                 <Heart className="w-6 h-6" />
-                {wishlistCount > 0 && (
+                {safeWishlistCount > 0 && (
                   <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black text-xs font-semibold text-white dark:bg-white dark:text-black">
-                    {wishlistCount}
+                    {safeWishlistCount}
                   </span>
                 )}
               </Link>
             </div>
 
             <button
+              type="button"
               onClick={() => setIsCartOpen(true)}
               className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-full transition-colors relative"
-              aria-label={`Open bag with ${itemCount} items`}
+              aria-label={`Open bag with ${safeItemCount} items`}
             >
               <ShoppingBag className="w-6 h-6" />
-              {itemCount > 0 && (
+              {safeItemCount > 0 && (
                 <span className="absolute -top-1 -right-1 bg-black dark:bg-white text-white dark:text-black text-xs w-5 h-5 rounded-full flex items-center justify-center font-semibold">
-                  {itemCount}
+                  {safeItemCount}
                 </span>
               )}
             </button>
 
             <button
+              type="button"
               onClick={() => setIsMobileMenuOpen(true)}
               className="lg:hidden p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-full transition-colors"
               aria-label="Open navigation menu"
