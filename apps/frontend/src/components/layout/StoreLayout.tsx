@@ -4,6 +4,7 @@ import type { Store, CategoryWithChildren } from '@repo/types';
 import React from 'react';
 import { StoreProvider } from '@/lib/store-context';
 import { ChaiHeader, ChaiFooter } from './ChaiShell';
+import { SanctuaryHeader, SanctuaryFooter } from './SanctuaryShell';
 import { Navbar } from './Navbar';
 import { Footer } from './Footer';
 
@@ -20,6 +21,14 @@ export function StoreLayout({
   initialStore,
   initialCategories,
 }: StoreLayoutProps) {
+  const template = initialStore?.theme?.template;
+  const themeClass =
+    template === 'chai'
+      ? 'chai-store '
+      : template === 'sanctuary'
+        ? 'sanctuary-store '
+        : '';
+
   return (
     <StoreProvider
       key={storeSlug}
@@ -28,13 +37,25 @@ export function StoreLayout({
       initialCategories={initialCategories}
     >
       <div
-        className={`${initialStore?.theme?.template === 'chai' ? 'chai-store ' : ''}min-h-screen flex flex-col bg-white dark:bg-black text-black dark:text-white font-sans antialiased selection:bg-black selection:text-white dark:selection:bg-white dark:selection:text-black`}
+        className={`${themeClass}min-h-screen flex flex-col bg-white dark:bg-black text-black dark:text-white font-sans antialiased selection:bg-black selection:text-white dark:selection:bg-white dark:selection:text-black`}
       >
-        {initialStore?.theme?.template === 'chai' ? <ChaiHeader /> : <Navbar />}
+        {template === 'chai' ? (
+          <ChaiHeader />
+        ) : template === 'sanctuary' ? (
+          <SanctuaryHeader />
+        ) : (
+          <Navbar />
+        )}
         <main id="main-content" className="flex-1">
           {children}
         </main>
-        {initialStore?.theme?.template === 'chai' ? <ChaiFooter /> : <Footer />}
+        {template === 'chai' ? (
+          <ChaiFooter />
+        ) : template === 'sanctuary' ? (
+          <SanctuaryFooter />
+        ) : (
+          <Footer />
+        )}
       </div>
     </StoreProvider>
   );

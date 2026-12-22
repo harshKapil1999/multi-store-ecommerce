@@ -233,7 +233,7 @@ export const PALAMPUR_HOME_SECTIONS: HomeSectionConfig[] = [
 ];
 
 export interface StoreTheme {
-  template?: 'classic' | 'chai';
+  template?: 'classic' | 'chai' | 'sanctuary';
   primaryColor: string;
   secondaryColor: string;
   fontFamily: string;

@@ -1,11 +1,19 @@
 import { SITE_URL, pageMetadata, jsonLd } from '@/lib/seo';
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import { Inter, Cormorant_Garamond } from 'next/font/google';
 import './globals.css';
 import '@/components/home/chai.css';
+import '@/components/home/sanctuary.css';
 import { Providers } from '@/components/providers';
 
 const inter = Inter({ subsets: ['latin'] });
+const cormorantGaramond = Cormorant_Garamond({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  style: ['normal', 'italic'],
+  variable: '--font-sacred',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -26,7 +34,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={cormorantGaramond.variable} suppressHydrationWarning>
       <body className={inter.className}>
         <a
           href="#main-content"

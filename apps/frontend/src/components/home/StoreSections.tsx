@@ -9,6 +9,7 @@ import type {
   Product,
 } from '@repo/types';
 import { ChaiHome } from './ChaiHome';
+import { SanctuaryHome } from './SanctuaryHome';
 import { HeroCarousel } from './HeroCarousel';
 import { ProductGrid } from '@/components/shop/ProductGrid';
 import { FeaturedCategories } from './FeaturedCategories';
@@ -55,6 +56,16 @@ export function StoreSections({
                   <p className="mt-4 max-w-2xl leading-7 text-gray-500">{section.subtitle}</p>
                 )}
               </header>
+            );
+          if (store.theme?.template === 'sanctuary')
+            return (
+              <SanctuaryHome
+                key={section.id}
+                store={{ ...store, homeSections: [section] }}
+                products={products}
+                categories={categories}
+                billboards={billboards}
+              />
             );
           if (
             store.theme?.template === 'chai' ||

@@ -667,11 +667,15 @@ function Editor({
             <select
               value={theme.template || 'classic'}
               onChange={(e) =>
-                setTheme({ ...theme, template: e.target.value as 'classic' | 'chai' })
+                setTheme({
+                  ...theme,
+                  template: e.target.value as 'classic' | 'chai' | 'sanctuary',
+                })
               }
             >
               <option value="classic">Classic — versatile catalog</option>
               <option value="chai">Editorial — warm, story led</option>
+              <option value="sanctuary">Sanctuary — serene, sacred editorial</option>
             </select>
           </label>
           <label className="merchant-inline-check">

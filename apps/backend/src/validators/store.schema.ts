@@ -139,7 +139,7 @@ export const createStoreSchema = z.object({
     .optional(),
   theme: z
     .object({
-      template: z.enum(['classic', 'chai']).optional(),
+      template: z.enum(['classic', 'chai', 'sanctuary']).optional(),
       primaryColor: z.string().optional(),
       secondaryColor: z.string().optional(),
       fontFamily: z.string().optional(),
