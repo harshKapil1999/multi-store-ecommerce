@@ -1,4 +1,6 @@
-import { redirect } from 'next/navigation';
-export default function NewStore() {
-  redirect('/dashboard/onboarding');
+'use client';
+import { CreateStoreForm } from '@/components/create-store-form';
+
+export default function NewStorePage() {
+  return <CreateStoreForm mode="additional" />;
 }

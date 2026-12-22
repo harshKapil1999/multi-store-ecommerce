@@ -47,18 +47,13 @@ function escapeHtml(value: string) {
   );
 }
 
-// The owner lock and SQL unique index protect against simultaneous onboarding.
+// The slug advisory lock and SQL unique index protect against concurrent duplicate slugs.
 // Store creation and all starter pages commit together or roll back together.
 export async function provisionStore(user: { id: string; email: string }, input: CreateStoreInput) {
   const session = await startSession();
   try {
     return await session.withTransaction(async () => {
-      await session.db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${user.id}))`);
-      if (await Store.findOne({ owner: user.id }).session(session))
-        throw new AppError(
-          'Your account already has a store. Open store settings to update it.',
-          409
-        );
+      await session.db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${input.slug}))`);
       if (await Store.findOne({ slug: input.slug }).session(session))
         throw new AppError('This store address is already taken.', 409);
       if (
@@ -77,6 +72,24 @@ export async function provisionStore(user: { id: string; email: string }, input:
       };
       const base = `/${input.slug}`;
       const pages = basicStorePages('', input.name);
+      const defaultTheme =
+        input.theme?.template === 'sanctuary'
+          ? {
+              primaryColor: '#2c1810',
+              secondaryColor: '#faf5ec',
+              fontFamily: 'Cormorant Garamond',
+            }
+          : input.theme?.template === 'chai'
+            ? {
+                primaryColor: '#173e35',
+                secondaryColor: '#f7f4ec',
+                fontFamily: 'Georgia',
+              }
+            : {
+                primaryColor: '#173e35',
+                secondaryColor: '#f7f4ec',
+                fontFamily: 'Arial',
+              };
       const store = await Store.create(
         {
           ...input,
@@ -84,9 +97,7 @@ export async function provisionStore(user: { id: string; email: string }, input:
           isActive: input.isActive ?? true,
           commerce,
           theme: {
-            primaryColor: '#173e35',
-            secondaryColor: '#f7f4ec',
-            fontFamily: 'Arial',
+            ...defaultTheme,
             ...input.theme,
           },
           homeSections: input.homeSections ?? [{ id: 'welcome', type: 'hero', title: input.name, subtitle: input.description || '', buttonLabel: 'Shop all products', ctaLink: `${base}/products`, isVisible: true, order: 0 }, ...DEFAULT_HOME_SECTIONS.map(section => ({...section, order: section.order + 1}))],

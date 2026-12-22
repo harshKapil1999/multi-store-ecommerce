@@ -1,9 +1,10 @@
 # Merchant stores and platform administration
 
-A verified merchant account owns at most one store. The legacy `admin` commerce
-role is a merchant role; it does not bypass ownership checks. Store owners cannot
-read another store’s draft content, orders, payments, customer list, uploads or
-settings. Public, published catalog records remain accessible to shoppers.
+A verified merchant account can create and manage multiple isolated stores from
+one workspace. The legacy `admin` commerce role is a merchant role; it does not
+bypass ownership checks. Store owners cannot read another owner’s draft content,
+orders, payments, customer list, uploads or settings. Public, published catalog
+records remain accessible to shoppers.
 
 ## Sign up and onboarding
 
@@ -12,12 +13,12 @@ code and a password of at least 12 characters. Verified Google/Firebase identiti
 are exchanged for a canonical commerce user by email; the Firebase UID is not
 used as the store owner ID. Existing verified users keep their store ownership.
 
-Onboarding creates a store and six essential information pages in one serializable
-transaction. A unique PostgreSQL index on `store.owner` enforces one store per
-account, including paused stores and simultaneous requests. Store settings,
-collections, products, inventory, checkout, orders and content use that store ID.
-The browser selects its store from the authenticated owner response; it does not
-persist a shared store selection. Authentication changes clear the query cache.
+Store creation provisions a store and six essential information pages in one
+serializable transaction with a unique index on `store.slug` (migration
+`0007_multi_store_per_owner` drops the earlier single-store owner cap). Store
+settings, collections, products, inventory, checkout, orders and content remain
+scoped by store ID. The admin switcher only selects stores returned by the
+authenticated owner endpoint and clears the query cache on auth changes.
 
 ## Storefront editing
 

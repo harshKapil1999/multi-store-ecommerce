@@ -50,6 +50,13 @@
       "when": 1797000000000,
       "tag": "0006_tenancy_and_performance",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797950000000,
+      "tag": "0007_multi_store_per_owner",
+      "breakpoints": true
     }
   ]
 }

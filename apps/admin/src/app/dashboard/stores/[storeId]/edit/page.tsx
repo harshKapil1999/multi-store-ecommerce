@@ -17,18 +17,17 @@ const FRONTEND_URL = (process.env.NEXT_PUBLIC_FRONTEND_URL || 'http://localhost:
 export default function EditStorePage({ params }: { params: Promise<{ storeId: string }> }) {
   const { storeId } = use(params);
   const router = useRouter();
-  const { selectedStoreId } = useSelectedStore();
-  const effectiveStoreId =
-    selectedStoreId && storeId !== selectedStoreId ? selectedStoreId : storeId;
+  const { stores, selectedStoreId, setSelectedStoreId } = useSelectedStore();
+  const ownsRequestedStore = stores.some((item) => item._id === storeId);
 
   useEffect(() => {
-    if (selectedStoreId && storeId !== selectedStoreId) {
-      router.replace(`/dashboard/stores/${selectedStoreId}/edit`);
+    if (ownsRequestedStore && storeId !== selectedStoreId) {
+      setSelectedStoreId(storeId);
     }
-  }, [selectedStoreId, storeId, router]);
+  }, [ownsRequestedStore, storeId, selectedStoreId, setSelectedStoreId]);
 
-  const { data: storeData, isLoading } = useStore(effectiveStoreId);
-  const updateMutation = useUpdateStore(effectiveStoreId);
+  const { data: storeData, isLoading } = useStore(storeId);
+  const updateMutation = useUpdateStore(storeId);
 
   const store = storeData?.data;
 

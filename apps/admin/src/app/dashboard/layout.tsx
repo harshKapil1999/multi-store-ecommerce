@@ -36,7 +36,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [open, setOpen] = useState(false),
     [checked, setChecked] = useState(false);
   const { user, setUser } = useAuth();
-  const { store, isLoading, error } = useSelectedStore();
+  const { store, stores, isLoading, error } = useSelectedStore();
   const { theme, toggleTheme } = useTheme();
   const router = useRouter();
   const pathname = usePathname();
@@ -53,7 +53,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     };
   }, [setUser, router]);
   useEffect(() => {
-    if (checked && user && !isLoading && !error && !store && !pathname.includes('/onboarding'))
+    if (
+      checked &&
+      user &&
+      !isLoading &&
+      !error &&
+      !store &&
+      !pathname.includes('/onboarding') &&
+      !pathname.includes('/stores/new')
+    )
       router.replace('/dashboard/onboarding');
   }, [checked, user, isLoading, error, store, pathname, router]);
   if (!checked || !user || isLoading)
@@ -73,7 +81,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </button>
       </div>
     );
-  if (!store && !pathname.includes('/onboarding'))
+  if (!store && !pathname.includes('/onboarding') && !pathname.includes('/stores/new'))
     return (
       <div className="merchant-loading">
         <Loader2 className="animate-spin" />
@@ -98,7 +106,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         { name: 'Banners', href: '/dashboard/billboards', icon: Image },
         { name: 'Pages & policies', href: '/dashboard/pages', icon: FileText },
         { name: 'Email subscribers', href: '/dashboard/subscribers', icon: Mail },
-        { name: 'Store settings', href: '/dashboard/stores', icon: Settings },
+        {
+          name: stores.length > 1 ? `Stores (${stores.length})` : 'Stores & settings',
+          href: '/dashboard/stores',
+          icon: Settings,
+        },
       ],
     },
   ];
@@ -194,7 +206,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <Menu size={22} />
             </button>
             <span className="merchant-topbar-breadcrumb">
-              Workspace <span>/</span>{' '}
+              {store ? store.name : 'Workspace'} <span>/</span>{' '}
               <strong>
                 {pathname === '/dashboard'
                   ? 'Overview'
@@ -206,15 +218,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         ? 'Collections'
                         : pathname.includes('/transactions')
                           ? 'Payments'
-                          : pathname.includes('/stores')
-                            ? 'Store settings'
-                            : pathname.includes('/pages')
-                              ? 'Pages & policies'
-                              : pathname.includes('/subscribers')
-                                ? 'Email subscribers'
-                                : pathname.includes('/profile')
-                                  ? 'Account settings'
-                                  : pathname.split('/')[2]?.replaceAll('-', ' ')}
+                          : pathname.includes('/stores/new')
+                            ? 'Create store'
+                            : pathname.includes('/stores')
+                              ? 'Stores & settings'
+                              : pathname.includes('/pages')
+                                ? 'Pages & policies'
+                                : pathname.includes('/subscribers')
+                                  ? 'Email subscribers'
+                                  : pathname.includes('/profile')
+                                    ? 'Account settings'
+                                    : pathname.split('/')[2]?.replaceAll('-', ' ')}
               </strong>
             </span>
           </div>

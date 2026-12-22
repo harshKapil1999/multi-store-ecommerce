@@ -328,9 +328,7 @@ export const StoreTable = pgTable(
   (t) => [
     uniqueIndex('store_idx_0').on(t.slug),
     index('store_idx_1').on(t.domain),
-    uniqueIndex('store_one_per_owner')
-      .on(t.owner)
-      .where(sql`${t.owner} IS NOT NULL`),
+    index('store_owner_idx').on(t.owner),
     index('store_idx_3').on(t.isActive),
     index('store_search_idx').using(
       'gin',

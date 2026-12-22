@@ -173,12 +173,19 @@ test('orders, payments, customers, variants, uploads and drafts are isolated for
   );
   assert.equal((await auth('get', `/products/${product._id}/variants`)).status, 404);
 });
-test('one account cannot create another store, including concurrent requests and direct SQL inserts', async () => {
-  assert.equal(
-    (await auth('post', '/stores').send({ name: 'Duplicate', slug: 'duplicate-owner' })).status,
-    409
-  );
-  await assert.rejects(Store.create({ owner: owner._id, name: 'Bypass', slug: 'sql-bypass' }));
+test('one account can own multiple stores while duplicate slugs remain rejected atomically', async () => {
+  const second = await auth('post', '/stores').send({
+    name: 'Owner one second store',
+    slug: 'owner-one-second',
+    theme: { template: 'sanctuary' },
+  });
+  assert.equal(second.status, 201, JSON.stringify(second.body));
+  assert.equal(await Page.countDocuments({ storeId: second.body.data._id }), 6);
+  const owned = await auth('get', '/stores/admin');
+  assert.equal(owned.status, 200);
+  const ownedIds = owned.body.data.data.map((s) => s._id).sort();
+  assert.deepEqual(ownedIds, [store._id, second.body.data._id].sort());
+
   const newcomer = await User.create({
     email: 'concurrent@example.test',
     name: 'New owner',
@@ -188,13 +195,13 @@ test('one account cannot create another store, including concurrent requests and
   });
   const credential = sign(newcomer);
   const results = await Promise.all(
-    ['first', 'second'].map((slug) =>
-      auth('post', '/stores', credential).send({ name: 'New shop', slug })
+    ['Shared shop A', 'Shared shop B'].map((name) =>
+      auth('post', '/stores', credential).send({ name, slug: 'same-concurrent-slug' })
     )
   );
   assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
-  assert.equal(await Store.countDocuments({ owner: newcomer._id }), 1);
-  const made = await Store.findOne({ owner: newcomer._id });
+  assert.equal(await Store.countDocuments({ slug: 'same-concurrent-slug' }), 1);
+  const made = await Store.findOne({ slug: 'same-concurrent-slug' });
   assert.equal(await Page.countDocuments({ storeId: made._id }), 6);
 });
 test('onboarding creates editable basic pages and uses the owner email, never another business defaults', async () => {

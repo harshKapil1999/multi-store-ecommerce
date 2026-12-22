@@ -18,7 +18,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useOrders } from '@/hooks/useOrders';
 import { apiClient } from '@/lib/api-client';
 export default function Dashboard() {
-  const { store, selectedStoreId } = useSelectedStore();
+  const { store, stores, selectedStoreId } = useSelectedStore();
   const { user } = useAuth();
   const { data: orders, isLoading: ordersLoading } = useOrders(selectedStoreId || undefined, {
     limit: 5,
@@ -86,10 +86,17 @@ export default function Dashboard() {
           </h1>
           <p>Here’s how things are looking at {store.name}.</p>
         </div>
-        <Link className="merchant-primary" href="/dashboard/products/new">
-          <Plus size={17} />
-          Add a product
-        </Link>
+        <div className="merchant-heading-actions">
+          {stores.length > 1 && (
+            <Link className="merchant-secondary" href="/dashboard/stores">
+              All stores ({stores.length})
+            </Link>
+          )}
+          <Link className="merchant-primary" href="/dashboard/products/new">
+            <Plus size={17} />
+            Add a product
+          </Link>
+        </div>
       </div>
       {error && (
         <div role="alert" className="merchant-notice">
