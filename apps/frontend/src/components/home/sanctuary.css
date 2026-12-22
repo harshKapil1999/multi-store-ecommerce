@@ -77,6 +77,7 @@
   text-transform: uppercase;
   color: var(--sanctuary-muted);
   margin-bottom: 2px;
+  white-space: nowrap;
 }
 
 .sanctuary-wordmark strong {
@@ -93,7 +94,7 @@
 
 .sanctuary-desktop-nav {
   display: flex;
-  gap: 28px;
+  gap: 24px;
   font-size: 13.5px;
   letter-spacing: 0.03em;
   color: var(--sanctuary-ink);
@@ -102,6 +103,7 @@
 .sanctuary-desktop-nav a {
   position: relative;
   padding: 4px 0;
+  white-space: nowrap;
   transition: color 0.2s ease;
 }
 
@@ -707,23 +709,25 @@
   color: var(--sanctuary-umber) !important;
 }
 
-.sanctuary-newsletter input {
+.sanctuary-store main .sanctuary-newsletter input {
   color: var(--sanctuary-umber) !important;
   border-color: rgba(44, 24, 16, 0.32) !important;
   border-radius: 2px !important;
 }
 
-.sanctuary-newsletter button {
+.sanctuary-store main .sanctuary-newsletter button {
   background: var(--sanctuary-umber) !important;
   color: #faf5ec !important;
+  border-color: var(--sanctuary-umber) !important;
   border-radius: 2px !important;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   font-size: 13px;
 }
 
-.sanctuary-newsletter button:hover {
+.sanctuary-store main .sanctuary-newsletter button:hover {
   background: var(--sanctuary-kumkum) !important;
+  border-color: var(--sanctuary-kumkum) !important;
 }
 
 .sanctuary-newsletter .text-zinc-400 {
@@ -900,12 +904,25 @@
   }
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1120px) {
+  .sanctuary-desktop-nav {
+    display: none;
+  }
+  .sanctuary-menu-toggle {
+    display: flex;
+  }
   .sanctuary-values {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .sanctuary-category-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sanctuary-product-title {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .sanctuary-product-title h3 {
+    font-size: 24px;
   }
   .sanctuary-ritual {
     grid-template-columns: 1fr 1fr;
@@ -921,22 +938,30 @@
     padding: 10px 12px;
   }
   .sanctuary-header {
-    padding: 16px 5.5%;
+    padding: 14px 4.5%;
+    gap: 10px;
+  }
+  .sanctuary-wordmark {
+    gap: 8px;
+  }
+  .sanctuary-wordmark .sanctuary-emblem {
+    width: 26px;
+    height: 26px;
   }
   .sanctuary-wordmark strong {
-    font-size: 30px;
+    font-size: 26px;
   }
   .sanctuary-wordmark-eyebrow {
-    font-size: 8px;
-  }
-  .sanctuary-desktop-nav {
-    display: none;
-  }
-  .sanctuary-menu-toggle {
-    display: flex;
+    font-size: 7.5px;
+    letter-spacing: 0.24em;
   }
   .sanctuary-header-actions {
-    gap: 14px;
+    gap: 10px;
+  }
+  .sanctuary-header-actions a,
+  .sanctuary-menu-toggle {
+    min-width: 26px;
+    min-height: 28px;
   }
   .sanctuary-hero {
     height: 590px;

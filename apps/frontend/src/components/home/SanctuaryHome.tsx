@@ -240,7 +240,7 @@ export function SanctuaryHome({
                   )}
                 </div>
                 <div className="sanctuary-product-grid">
-                  {chosen.slice(0, section.limit || 9).map((product) => {
+                  {chosen.slice(0, section.limit || 9).map((product, index) => {
                     const leftMeta = pickAttr(
                       product.attributes,
                       ['Mukhi', 'Form', 'Ruling Deity', 'Bead Type'],
@@ -267,7 +267,7 @@ export function SanctuaryHome({
                               sizes="(max-width: 600px) 100vw, (max-width: 1000px) 50vw, 33vw"
                               src={product.featuredImage}
                               alt={product.name}
-                              loading="lazy"
+                              loading={index < 3 ? 'eager' : 'lazy'}
                             />
                             {product.isFeatured && (
                               <span className="sanctuary-product-tag">CERTIFIED PICK</span>
